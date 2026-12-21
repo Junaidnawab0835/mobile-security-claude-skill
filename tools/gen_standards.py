@@ -31,7 +31,7 @@ RULES = {
     "device.plain-token-storage": {"mastg": ["0287", "0300"]},
     "device.screen-capture-allowed": {"mastg": ["0291"]},
     "device.root-detection-missing": {"mastg": ["0324", "0240"]},
-    "device.file-sharing": {"maswe": ["MASWE-0002"]},
+    "device.file-sharing": {"mastg": ["0303"]},
     "device.exported-activity": {"mastg": ["0364"]},
     "device.exported-service": {"mastg": ["0365"]},
     "device.exported-receiver": {"mastg": ["0366"]},
@@ -42,12 +42,12 @@ RULES = {
     "device.password-unmasked": {"mastg": ["0316", "0346"]},
     "device.keyboard-cache": {"mastg": ["0258", "0313"]},
     "device.notification-sensitive": {"mastg": ["0315"]},
-    "network.cleartext": {"mastg": ["0235", "0237", "0322"]},
+    "network.cleartext": {"mastg": ["0235", "0322"]},
     "network.cleartext-webcontent": {"mastg": ["0322"]},
     "network.http-url": {"mastg": ["0233", "0321"]},
     "network.user-certs-trusted": {"mastg": ["0286", "0285"]},
     "network.pinning-missing": {"mastg": ["0242", "0385"]},
-    "network.webview-bridge": {"mastg": ["0334"]},
+    "network.webview-bridge": {"mastg": ["0334", "0376"]},
     "network.webview-file-access": {"mastg": ["0252"]},
     "network.applink-unverified": {"mastg": ["0393"]},
     "network.custom-scheme": {"mastg": ["0394", "0370"]},
@@ -67,7 +67,7 @@ RULES = {
     "crypto.weak-hash": {"mastg": ["0211"]},
     "crypto.insecure-random": {"mastg": ["0204", "0311"]},
     "crypto.hardcoded-key": {"mastg": ["0212", "0213", "0214"]},
-    "crypto.static-iv": {"mastg": ["0309"]},
+    "crypto.static-iv": {"maswe": ["MASWE-0007"]},
     "production.permission-unused": {"mastg": ["0254"]},
     "production.ios-usage-string-missing": {"mastg": ["0360"]},
     "production.target-sdk-low": {"maswe": ["MASWE-0042"]},
@@ -76,7 +76,7 @@ RULES = {
     "production.staging-url": {"maswe": ["MASWE-0061"]},
     "production.mock-flag": {"maswe": ["MASWE-0061"]},
     "production.demo-account": {"maswe": ["MASWE-0061"]},
-    "production.deps-vulnerable": {"mastg": ["0272", "0273"]},
+    "production.deps-vulnerable": {"mastg": ["0272", "0273", "0274", "0275"]},
     "production.att-missing": {"maswe": ["MASWE-0078"]},
     "production.privacy-manifest-missing": {"mastg": ["0281"]},
     "production.privacy-manifest-tracking": {"mastg": ["0281"]},
@@ -94,9 +94,31 @@ RULES = {
     "resilience.no-arc": {"mastg": ["0230"]},
     "resilience.strictmode": {"mastg": ["0265"]},
     "resilience.screen-lock-check-missing": {"mastg": ["0247", "0248"]},
-    "resilience.biometric-no-crypto": {"mastg": ["0327"]},
+    "resilience.biometric-no-crypto": {"mastg": ["0327", "0266"]},
     "resilience.biometric-fallback": {"mastg": ["0326", "0268"]},
     "resilience.biometric-enrollment": {"mastg": ["0328", "0270"]},
+    "crypto.short-key": {"mastg": ["0208", "0209"]},
+    "crypto.key-multi-purpose": {"mastg": ["0307"]},
+    "crypto.explicit-provider": {"mastg": ["0312"]},
+    "network.sslsocket-no-hostname": {"mastg": ["0234"]},
+    "network.pin-expired": {"mastg": ["0243"]},
+    "network.webview-content-access": {"mastg": ["0250"]},
+    "network.security-provider-not-updated": {"mastg": ["0295"]},
+    "network.uiwebview": {"mastg": ["0331"]},
+    "network.unsafe-deserialization": {"mastg": ["0337"]},
+    "network.provider-sql-injection": {"mastg": ["0339"]},
+    "network.url-scheme-source": {"mastg": ["0371"]},
+    "network.webview-js-world": {"mastg": ["0379"]},
+    "production.min-sdk-old": {"mastg": ["0245"]},
+    "device.backup-exclusion-hint": {"mastg": ["0215"]},
+    "device.ios-documents-shared": {"mastg": ["0303"]},
+    "device.overlay-protection-missing": {"mastg": ["0340"]},
+    "logs.analytics-email": {"mastg": ["0318"]},
+    "logs.crash-user-data": {"mastg": ["0318"]},
+    "logs.implementation-details": {"mastg": ["0358"]},
+    "resilience.biometric-no-confirmation": {"mastg": ["0329"]},
+    "resilience.biometric-validity": {"mastg": ["0330"]},
+    "resilience.code-signature-old": {"mastg": ["0220"]},
     "backend.rls-missing": {"api": "API1:2023 Broken Object Level Authorization"},
     "backend.rls-disabled": {"api": "API1:2023 Broken Object Level Authorization"},
     "backend.rls-no-policy": {"api": "API1:2023 Broken Object Level Authorization"},
@@ -150,6 +172,20 @@ for t in sorted(used):
     o = T[t]
     tests["MASTG-TEST-%s" % t] = {"title": o["title"], "platform": o["platform"], "maswe": o["maswe"], "status": o.get("status") or "current"}
 
+def kind(o):
+    t = o.get("type") or ""
+    st = o.get("status") or ""
+    if st in ("deprecated", "placeholder"):
+        return st
+    if "dynamic" in t and "static" not in t:
+        return "dynamic"
+    if "manual" in t:
+        return "manual"
+    return "static"
+
+
+catalog = {"MASTG-TEST-%s" % t: [o["platform"], kind(o)] for t, o in sorted(T.items())}
+
 out = {
     "_source": "OWASP MASTG (github.com/OWASP/mastg) and MASWE (github.com/OWASP/maswe), CC BY-SA 4.0. Ids and titles read from the test and weakness files.",
     "totals": {"mastg_tests": len(T), "android": sum(1 for o in T.values() if o["platform"] == "android"),
@@ -157,6 +193,7 @@ out = {
     "rules": rules,
     "tests": tests,
     "maswe": meta["maswe"],
+    "catalog": catalog,
     "needs_tester": [{"test": "MASTG-TEST-%s" % t, "what": w, "profiles": p} for t, w, p in NEEDS_TESTER],
 }
 json.dump(out, sys.stdout, indent=1)

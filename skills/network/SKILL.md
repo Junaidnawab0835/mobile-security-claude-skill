@@ -59,6 +59,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --command single --c
    - **Deep links without verification**: another app can claim the same link. App Links with `autoVerify` and `assetlinks.json`, Universal Links on iOS, and PKCE for OAuth.
    - **Pinning**: only raised for payments and health profiles. Plan for certificate rotation before adding it.
 
+   - **Also checked:** raw SSLSocket without a hostname check, expired certificate pins, WebView content provider access, Java object deserialisation, SQL built from input in a ContentProvider, the Google Play Services security provider (payments and health apps), and on iOS UIWebView, script message handlers, `evaluateJavaScript` without a content world, and URL scheme handlers that do not check the calling app.
+
 4. For `Sure?: Likely` findings (WebView bridge, http URL, custom scheme), you may open the named line to judge. Offer the accept command for a real false alarm.
 
 ## Rules

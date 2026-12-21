@@ -266,7 +266,8 @@ def render_pdf(report, path, version, check_labels):
         meta.append(("Since last run", "new %d, fixed %d, still open %d, accepted %d" % (d["new"], d["fixed"], d["still_open"], d["accepted"])))
     cov = report.get("coverage")
     if cov:
-        meta.append(("OWASP MASTG", "%d of %d tests checked statically (Android %d, iOS %d)" % (cov["covered"], cov["total"], cov["android"], cov["ios"])))
+        plat = " and ".join({"android": "Android", "ios": "iOS"}[p] for p in cov["platforms"])
+        meta.append(("OWASP checks", "%d of the %d tests that apply to this %s app ran. %d more need a running app or a tester." % (cov["covered"], cov["applicable"], plat, cov["needs_device"])))
     if ctx.get("rooted_device"):
         meta.append(("Device", "ROOTED. Findings marked (rooted) show what a rooted attacker sees, not a normal phone."))
     for k, v in meta:

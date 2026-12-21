@@ -248,6 +248,90 @@
     [
       "resilience.attestation-missing",
       "project"
+    ],
+    [
+      "crypto.short-key",
+      "Crypto2.java"
+    ],
+    [
+      "crypto.short-key",
+      "Bridge.swift"
+    ],
+    [
+      "crypto.key-multi-purpose",
+      "Crypto2.java"
+    ],
+    [
+      "crypto.explicit-provider",
+      "Crypto2.java"
+    ],
+    [
+      "network.sslsocket-no-hostname",
+      "Crypto2.java"
+    ],
+    [
+      "network.unsafe-deserialization",
+      "Crypto2.java"
+    ],
+    [
+      "resilience.biometric-no-confirmation",
+      "Crypto2.java"
+    ],
+    [
+      "resilience.biometric-validity",
+      "Crypto2.java"
+    ],
+    [
+      "network.webview-content-access",
+      "Crypto2.java"
+    ],
+    [
+      "network.provider-sql-injection",
+      "NotesProvider.java"
+    ],
+    [
+      "network.pin-expired",
+      "network_security_config.xml"
+    ],
+    [
+      "production.min-sdk-old",
+      "build.gradle"
+    ],
+    [
+      "network.uiwebview",
+      "Bridge.swift"
+    ],
+    [
+      "network.webview-bridge",
+      "Bridge.swift"
+    ],
+    [
+      "network.webview-js-world",
+      "Bridge.swift"
+    ],
+    [
+      "network.url-scheme-source",
+      "Bridge.swift"
+    ],
+    [
+      "logs.implementation-details",
+      "Bridge.swift"
+    ],
+    [
+      "device.backup-exclusion-hint",
+      "Bridge.swift"
+    ],
+    [
+      "device.ios-documents-shared",
+      "Bridge.swift"
+    ],
+    [
+      "network.security-provider-not-updated",
+      "project"
+    ],
+    [
+      "device.overlay-protection-missing",
+      "project"
     ]
   ],
   "apk": [
@@ -417,6 +501,10 @@
     ],
     [
       "resilience.native-debug-symbols",
+      "Sample.app/Sample"
+    ],
+    [
+      "resilience.code-signature-old",
       "Sample.app/Sample"
     ]
   ]

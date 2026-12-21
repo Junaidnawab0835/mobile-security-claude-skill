@@ -1,7 +1,7 @@
 {
   "name": "mobsec",
   "displayName": "Mobile Security Audit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Audits a mobile app before release: exposed keys, leaky logs, debug builds, device exposure, open backends, store readiness. Proof and a fix for every finding. Keys never leave your machine.",
   "author": { "name": "mobsec contributors" },
   "license": "MIT",

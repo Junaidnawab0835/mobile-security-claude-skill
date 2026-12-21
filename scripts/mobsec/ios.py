@@ -95,6 +95,13 @@ def _resilience_ios(res, bdata, rel):
                         "The binary calls Objective-C but imports no ARC runtime functions such as objc_release.",
                         "Set Objective-C Automatic Reference Counting to Yes in Build Settings.",
                         sure="likely", risk="Manual memory management leads to use-after-free bugs.", retest=retest, path=rel, fp_source="iosarc"))
+    sig = mi.get("signature")
+    if sig and sig.get("cd_version") and (sig["cd_version"] < 0x20400 or (sig["entitlements"] and not sig["der_entitlements"])):
+        res.add(Finding("resilience", "code-signature-old", "medium", "App is signed with an old code signature format", rel,
+                        "CodeDirectory version 0x%x%s." % (sig["cd_version"], "" if sig["der_entitlements"] or not sig["entitlements"] else ", and the entitlements have no DER copy"),
+                        "Re-sign with a current Xcode (codesign from Xcode 12 or later writes version 0x20400 and DER entitlements). Rebuild and export the IPA again.",
+                        sure="confirmed", risk="Older formats lack protections iOS now expects; iOS 15 and later refuse to launch apps without DER entitlements.",
+                        retest="/mobsec:resilience <build>", path=rel, fp_source="iossig"))
     if mi["stabs"] > 50:
         res.add(Finding("resilience", "native-debug-symbols", "low", "App binary ships with debug symbols", rel,
                         "%d debug (stab) symbols in the main binary." % mi["stabs"],

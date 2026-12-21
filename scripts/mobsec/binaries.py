@@ -73,6 +73,33 @@ def elf_info(data):
 
 MH_PIE = 0x200000
 LC_SYMTAB = 0x2
+LC_CODE_SIGNATURE = 0x1d
+CS_SUPERBLOB = 0xfade0cc0
+CS_CODEDIRECTORY = 0xfade0c02
+CSSLOT_ENTITLEMENTS = 5
+CSSLOT_DER_ENTITLEMENTS = 7
+
+
+def code_signature(data, base, dataoff, datasize):
+    """Read the CodeDirectory version and which entitlement blobs a Mach-O code signature holds."""
+    start = base + dataoff
+    blob = data[start: start + datasize]
+    if len(blob) < 12 or struct.unpack_from(">I", blob, 0)[0] != CS_SUPERBLOB:
+        return None
+    count = struct.unpack_from(">I", blob, 8)[0]
+    info = {"cd_version": None, "entitlements": False, "der_entitlements": False}
+    for i in range(min(count, 64)):
+        if 12 + i * 8 + 8 > len(blob):
+            break
+        slot, off = struct.unpack_from(">II", blob, 12 + i * 8)
+        if slot == CSSLOT_ENTITLEMENTS:
+            info["entitlements"] = True
+        elif slot == CSSLOT_DER_ENTITLEMENTS:
+            info["der_entitlements"] = True
+        if off + 12 <= len(blob) and struct.unpack_from(">I", blob, off)[0] == CS_CODEDIRECTORY:
+            v = struct.unpack_from(">I", blob, off + 8)[0]
+            info["cd_version"] = max(info["cd_version"] or 0, v)
+    return info
 
 
 def _macho_slice(data):
@@ -107,7 +134,7 @@ def macho_info(data):
     else:
         return None
     filetype, ncmds, sizeofcmds, flags = struct.unpack_from("<IIII", data, base + 12)
-    info = {"filetype": filetype, "pie": bool(flags & MH_PIE), "stack_chk": False, "arc": False, "objc": False, "stabs": 0, "imports": 0}
+    info = {"filetype": filetype, "pie": bool(flags & MH_PIE), "stack_chk": False, "arc": False, "objc": False, "stabs": 0, "imports": 0, "signature": None}
     p = base + hdr
     for _ in range(min(ncmds, 400)):
         if p + 8 > len(data):
@@ -135,6 +162,9 @@ def macho_info(data):
                         info["arc"] = True
                     elif name == b"_objc_msgSend":
                         info["objc"] = True
+        if cmd == LC_CODE_SIGNATURE and p + 16 <= len(data):
+            dataoff, datasize = struct.unpack_from("<II", data, p + 8)
+            info["signature"] = code_signature(data, base, dataoff, datasize)
         if cmdsize == 0:
             break
         p += cmdsize

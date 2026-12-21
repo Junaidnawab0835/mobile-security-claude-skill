@@ -4,6 +4,7 @@ A rule matches a regex in files of given extensions or names, and can require or
 skip matches inside a debug guard, or look inside the arguments of a call. Rules that would put a
 secret into the report (hardcoded crypto keys) set show_match false, so only the location is reported.
 """
+import datetime
 import os
 import re
 
@@ -123,6 +124,18 @@ def scan_text(text, rel_path, ext, checks):
                 if r.get("_call_args_unless") and r["_call_args_unless"].search(args):
                     continue
                 if r.get("_call_args_requires") and not r["_call_args_requires"].search(args):
+                    continue
+            if r.get("date_group"):
+                try:
+                    if datetime.date.fromisoformat(m.group(r["date_group"])) >= datetime.date.today():
+                        continue
+                except ValueError:
+                    continue
+            if r.get("num_group"):
+                try:
+                    if int(m.group(r["num_group"])) > r.get("num_max", 0):
+                        continue
+                except (TypeError, ValueError):
                     continue
             severity = r["severity"]
             guarded = bool(_DEBUG_GUARD.search(text[max(0, s - 400): s]))

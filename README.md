@@ -40,7 +40,7 @@ mobsec has 12 skills. Each one looks at one area, and `/mobsec:audit` runs them 
 
 Each finding carries proof, a risk in plain words, a fix for your framework and a retest command. Findings seen directly are marked Confirmed; findings read from code are marked Likely.
 
-The checks follow the OWASP Mobile Application Security Testing Guide; a full run covers 91 of its 294 tests statically. The JSON and PDF reports tag each finding with its OWASP ids, and every report lists the tests that need a device or a human tester.
+The checks follow the OWASP Mobile Application Security Testing Guide. Each report counts only the current tests for the platforms your app ships on, says how many ran from your code and build, and lists the ones that need a running app or a human tester. The JSON and PDF reports tag each finding with its OWASP ids.
 
 Supported frameworks: Expo, React Native, Flutter, Capacitor, native Android and iOS. Supported backends: Supabase, Firebase, and your own Express or Next.js API.
 
@@ -60,7 +60,7 @@ Requirements: Python 3.9 or newer (macOS and most Linux systems have it). Nothin
 | `adb` | Phone and emulator checks, live log capture |
 | `git` | Keys in git history |
 | `gitleaks` | A deeper git history scan |
-| `osv-scanner` | Known-vulnerable dependencies, run offline. Download its database once yourself; mobsec never goes online. |
+| `osv-scanner` | Known-vulnerable dependencies from lockfiles and SBOM files, run offline. Download its database once yourself; mobsec never goes online. |
 
 To try a clone without installing, start your agent with its `--plugin-dir` option pointing at the cloned folder.
 
@@ -88,7 +88,7 @@ Before you upload to a store, run the strict gate on the exact file you will upl
 
 Every report has the same parts:
 
-- A verdict (PASS, FAIL or INCOMPLETE), counts by severity, and how much of the OWASP test list the run covered.
+- A verdict (PASS, FAIL or INCOMPLETE), counts by severity, and how many of the OWASP tests that apply to your app ran.
 - A "do this first" box when anything is critical.
 - One card per finding: title, where, proof, how sure, risk, fix and retest command. The JSON and PDF add the OWASP ids.
 - Not tested: each check that could not run, with the reason and what would make it run.
@@ -145,10 +145,10 @@ To change one answer later, pass it directly, for example `/mobsec:setup profile
 | `/mobsec:keys [build]` | Private keys and secrets in source, git history and the built app. Tells public-by-design keys from private ones. |
 | `/mobsec:reverse <build>` | What a stranger sees when they unpack your app: debug flags, debug signing, readable code, source maps, bundled secrets, paid-content checks done in the app. |
 | `/mobsec:logs` | Passwords, tokens, codes, card numbers and personal data in log calls and analytics. With a phone connected, records logs while you use the app. |
-| `/mobsec:network [build]` | Plain HTTP, certificate checks switched off, old TLS, weak ATS exceptions, user certificates trusted, WebView bridges and URLs, deep links, PendingIntents, FileProviders, direct calls to AI providers. |
-| `/mobsec:crypto` | Broken encryption: DES and RC4, ECB mode, keys and IVs written in the code, MD5 or SHA-1 on passwords, predictable random tokens. Key values are never shown. |
-| `/mobsec:resilience [build]` | How hard the app is to tamper with: root, debugger, hook and emulator detection, Play Integrity and App Attest, signature checks, biometric locks that can be bypassed, StrictMode, native binary hardening and signing key strength. |
-| `/mobsec:device [package]` | Static: unmasked password fields, keyboard cache, clipboard, external storage, token storage, screenshot protection. With an Android phone or emulator: debuggable, readable private files, backup exposure, exported screens, live log leaks. |
+| `/mobsec:network [build]` | Plain HTTP, certificate checks switched off, raw SSL sockets, expired pins, old TLS, weak ATS exceptions, user certificates trusted, WebView bridges, URLs and content access, UIWebView, deep links and URL scheme handlers, PendingIntents, FileProviders, object deserialisation, SQL injection in content providers, direct calls to AI providers. |
+| `/mobsec:crypto` | Broken encryption: DES and RC4, ECB mode, keys and IVs written in the code, keys that are too short or used for two purposes, removed crypto providers, MD5 or SHA-1 on passwords, predictable random tokens. Key values are never shown. |
+| `/mobsec:resilience [build]` | How hard the app is to tamper with: root, debugger, hook and emulator detection, Play Integrity and App Attest, signature checks, biometric locks that can be bypassed or stay unlocked, StrictMode, native binary hardening, signing key strength and the iOS code signature format. |
+| `/mobsec:device [package]` | Static: unmasked password fields, keyboard cache, clipboard, external storage, token storage, screenshot protection, overlay protection, files exposed in the iOS Files app. With an Android phone or emulator: debuggable, readable private files, backup exposure, exported screens, live log leaks. |
 | `/mobsec:backend` | Supabase tables without row-level security, open Firebase rules, API routes without login or rate limits, paid status trusted from the app. |
 
 Each skill lives in `skills/<name>/SKILL.md` and follows the same structure: when to use it, what it does, how to use it, the exact steps the agent follows, an example, tips and common use cases. Plain words work too: "is my app safe to publish" starts the audit, "did I leak a key" starts the key check.
@@ -243,13 +243,14 @@ Retest:   /mobsec:crypto
 python3 tests/test_scan.py
 ```
 
-This builds a deliberately insecure sample app and a clean one: source trees plus synthetic APK, AAB and IPA files with made-up keys, ELF and Mach-O binaries, and RSA signing certificates. The 17 tests check that:
+This builds a deliberately insecure sample app and a clean one: source trees plus synthetic APK, AAB and IPA files with made-up keys, ELF and Mach-O binaries, and RSA signing certificates. The tests check that:
 
 - every planted problem is found in the source, the APK, the AAB and the IPA;
 - the clean app passes the release gate with no crypto, network, device or resilience finding;
 - no key value or encryption key appears in any report, Markdown, JSON or PDF;
 - the binary, certificate, manifest and `osv-scanner` readers return the right values;
-- every finding carries its OWASP ids in the JSON and PDF, and the chat report stays free of them.
+- every finding carries its OWASP ids in the JSON and PDF, and the chat report stays free of them;
+- OWASP coverage counts only the tests for the platforms the app ships on.
 
 Eval cases for the plugin eval runner are in `evals/`: one plain-words request per skill, plus one unrelated request that must not start any mobsec skill.
 

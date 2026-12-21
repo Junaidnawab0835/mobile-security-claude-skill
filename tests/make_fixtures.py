@@ -347,9 +347,25 @@ def make_aab(path, pkg, insecure, keys):
             z.writestr("base/lib/arm64-v8a/libnative.so", make_elf(debug=False, textrel=False, c_code=True, stack_chk=True))
 
 
-def make_macho(strings, encrypted=False, pie=True, imports=(), stabs=0):
+def code_signature_blob(version, entitlements=True, der=True):
+    cd = struct.pack(">III", 0xfade0c02, 44, version) + b"\x00" * 32
+    blobs = [(0, cd)]
+    if entitlements:
+        blobs.append((5, struct.pack(">II", 0xfade7171, 12) + b"<d/>"))
+    if der:
+        blobs.append((7, struct.pack(">II", 0xfade7172, 10) + b"\x30\x00"))
+    head = 12 + 8 * len(blobs)
+    index, body, off = b"", b"", head
+    for slot, blob in blobs:
+        index += struct.pack(">II", slot, off)
+        body += blob
+        off += len(blob)
+    return struct.pack(">III", 0xfade0cc0, head + len(body), len(blobs)) + index + body
+
+
+def make_macho(strings, encrypted=False, pie=True, imports=(), stabs=0, signature=None):
     enc = struct.pack("<IIIIII", 0x2C, 24, 0x4000, 0x8000, 1 if encrypted else 0, 0)
-    header_len = 32 + len(enc) + 24
+    header_len = 32 + len(enc) + 24 + (16 if signature else 0)
     payload = b"\x00" * 64 + b"\x00".join(s.encode() for s in strings) + b"\x00" * 64
     strtab = b"\x00"
     syms = b""
@@ -362,8 +378,13 @@ def make_macho(strings, encrypted=False, pie=True, imports=(), stabs=0):
     stroff = symoff + len(syms)
     symtab = struct.pack("<IIIIII", 0x2, 24, symoff, len(imports) + stabs, stroff, len(strtab))
     cmds = enc + symtab
-    header = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 2, len(cmds), 0x200000 if pie else 0, 0)
-    return header + cmds + payload + syms + strtab
+    tail = payload + syms + strtab
+    if signature:
+        sig_off = header_len + len(tail)
+        cmds += struct.pack("<IIII", 0x1d, 16, sig_off, len(signature))
+        tail += signature
+    header = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 3 if signature else 2, len(cmds), 0x200000 if pie else 0, 0)
+    return header + cmds + tail
 
 
 def make_ipa(path, bundle_id, insecure, keys):
@@ -382,9 +403,11 @@ def make_ipa(path, bundle_id, insecure, keys):
         z.writestr(app + "Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
         z.writestr(app + "embedded.mobileprovision", b"\x30\x82\x10\x00" + b"\x00" * 32 + prov_xml + b"\x00" * 32)
         if insecure:
-            z.writestr(app + "Sample", make_macho(["https://api.example.com", keys["openai"], "isPremium"], pie=False, imports=["_objc_msgSend"], stabs=60))
+            z.writestr(app + "Sample", make_macho(["https://api.example.com", keys["openai"], "isPremium"], pie=False, imports=["_objc_msgSend"], stabs=60,
+                                                  signature=code_signature_blob(0x20100, entitlements=True, der=False)))
         else:
-            z.writestr(app + "Sample", make_macho(["https://api.example.com", "Welcome", "Home"], pie=True, imports=["_objc_msgSend", "_objc_release", "___stack_chk_guard"]))
+            z.writestr(app + "Sample", make_macho(["https://api.example.com", "Welcome", "Home"], pie=True, imports=["_objc_msgSend", "_objc_release", "___stack_chk_guard"],
+                                                  signature=code_signature_blob(0x20400)))
         z.writestr(app + "main.jsbundle", js_bundle(insecure, keys))
         if insecure:
             z.writestr(app + "GoogleService-Info.plist", plistlib.dumps({"API_KEY": keys["google"], "PROJECT_ID": "sample"}, fmt=plistlib.FMT_XML))
@@ -425,7 +448,7 @@ def make_source(root, insecure, keys, pkg):
         write(root, "supabase/migrations/0001_init.sql", 'create table public.profiles (id uuid primary key, user_id uuid, email text);\ncreate table public.orders (id uuid primary key, user_id uuid);\nalter table public.orders enable row level security;\ncreate policy "orders_open" on public.orders for all using (true);\n')
         write(root, "firestore.rules", "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /{document=**} { allow read, write: if true; }\n  }\n}\n")
         write(root, "android/app/src/main/AndroidManifest.xml", '<manifest xmlns:android="%s" package="%s">\n  <uses-permission android:name="android.permission.READ_CONTACTS"/>\n  <application android:usesCleartextTraffic="true" android:allowBackup="true">\n    <activity android:name=".PaymentActivity" android:exported="true"/>\n  </application>\n</manifest>\n' % (ANDROID_NS, pkg))
-        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; targetSdkVersion 30 }\n  buildTypes { release { debuggable true; minifyEnabled false; signingConfig signingConfigs.debug } }\n}\n" % pkg)
+        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; minSdkVersion 21; targetSdkVersion 30 }\n  buildTypes { release { debuggable true; minifyEnabled false; signingConfig signingConfigs.debug } }\n}\n" % pkg)
     else:
         write(root, "src/api.ts", 'import * as SecureStore from "expo-secure-store";\nexport async function login(email: string, password: string) {\n  const res = await fetch("https://api.example.com/login", { method: "POST" });\n  const token = await res.text();\n  await SecureStore.setItemAsync("token", token);\n  if (__DEV__) console.log("login ok");\n  return token;\n}\nexport async function deleteAccount() { return fetch("https://api.example.com/me", { method: "DELETE" }); }\nexport const PRIVACY_POLICY_URL = "https://example.com/privacy";\nexport const STRIPE_PK = "%s";\n' % keys["stripe_pub"])
         write(root, "src/screens/PlayerScreen.tsx", 'import { usePreventScreenCapture } from "expo-screen-capture";\nexport function PlayerScreen() { usePreventScreenCapture(); return null; }\n')
@@ -434,8 +457,9 @@ def make_source(root, insecure, keys, pkg):
         write(root, "api/orders.js", 'const express = require("express");\nconst rateLimit = require("express-rate-limit");\nconst { requireAuth } = require("./auth");\nconst app = express();\napp.use(requireAuth);\napp.use("/api/login", rateLimit({ windowMs: 60000, max: 10 }));\napp.get("/api/orders/:id", requireAuth, async (req, res) => { res.json(await db.orders.findOne({ id: req.params.id, user_id: req.user.id })); });\napp.post("/api/stripe/webhook", async (req, res) => { const event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"], process.env.STRIPE_WEBHOOK_SECRET); res.json({ received: true }); });\n')
         write(root, "supabase/migrations/0001_init.sql", 'create table public.profiles (id uuid primary key, user_id uuid references auth.users);\nalter table public.profiles enable row level security;\ncreate policy "own_profile" on public.profiles for all using (auth.uid() = user_id) with check (auth.uid() = user_id);\n')
         write(root, "android/app/src/main/AndroidManifest.xml", '<manifest xmlns:android="%s" package="%s">\n  <application android:allowBackup="false">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>\n    </activity>\n  </application>\n</manifest>\n' % (ANDROID_NS, pkg))
-        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; targetSdkVersion 35 }\n  buildTypes { release { minifyEnabled true; shrinkResources true } }\n}\n" % pkg)
+        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; minSdkVersion 26; targetSdkVersion 35 }\n  buildTypes { release { minifyEnabled true; shrinkResources true } }\n}\n" % pkg)
     write_tier1(root, insecure, keys)
+    write_tier4(root, insecure)
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "init")
@@ -446,7 +470,7 @@ def make_source(root, insecure, keys, pkg):
         os.remove(os.path.join(root, "src/old.ts"))
         git(root, "add", "-A")
         git(root, "commit", "-qm", "remove key")
-    config = {"owner_confirmed": True, "profiles": ["video", "ai"] if insecure else ["video"], "stores": ["android", "ios"], "framework": "expo",
+    config = {"owner_confirmed": True, "profiles": ["video", "ai", "payments"] if insecure else ["video"], "stores": ["android", "ios"], "framework": "expo",
               "backend": ["supabase", "custom-api"] + (["firebase"] if insecure else []), "has_login": True, "payments": "stripe", "repo_visibility": "shared", "device_connected": False}
     write(root, ".mobsec.json", json.dumps(config, indent=2))
 
@@ -483,7 +507,7 @@ def write_tier1(root, insecure, keys):
               "package com.example.sample;\npublic class Web extends android.webkit.WebViewClient {\n  @Override\n  public void onReceivedSslError(android.webkit.WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError e) {\n    handler.proceed();\n  }\n}\n")
         write(root, "android/app/src/main/res/xml/file_paths.xml", '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n  <root-path name="root" path="." />\n</paths>\n')
         write(root, "ios/Sample/Info.plist", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>NSAppTransportSecurity</key><dict><key>NSExceptionDomains</key><dict><key>api.example.org</key><dict>\n'
-              '<key>NSExceptionAllowsInsecureHTTPLoads</key>\n<true/>\n<key>NSExceptionMinimumTLSVersion</key>\n<string>TLSv1.0</string>\n</dict></dict></dict>\n</dict></plist>\n')
+              '<key>NSExceptionAllowsInsecureHTTPLoads</key>\n<true/>\n<key>NSExceptionMinimumTLSVersion</key>\n<string>TLSv1.0</string>\n</dict></dict></dict>\n<key>UIFileSharingEnabled</key>\n<true/>\n</dict></plist>\n')
         write(root, "ios/Sample/Session.swift", "import Foundation\nclass D: NSObject, URLSessionDelegate {\n  func urlSession(_ s: URLSession, didReceive c: URLAuthenticationChallenge, completionHandler h: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {\n    h(.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!))\n  }\n}\n")
         write(root, "src/screens/SignInScreen.tsx", 'export function SignIn() {\n  return (<View>\n    <TextInput placeholder="Password" onChangeText={(t) => setPw(t)} />\n    <TextInput placeholder="Card number" />\n  </View>);\n}\nconst nonce = Math.random().toString(36); // session token\n')
     else:
@@ -506,6 +530,63 @@ def write_tier1(root, insecure, keys):
         write(root, "ios/Sample/Info.plist", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>CFBundleName</key><string>Sample</string>\n</dict></plist>\n')
         write(root, "ios/Sample/PrivacyInfo.xcprivacy", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSPrivacyTracking</key><false/></dict></plist>\n')
         write(root, "src/screens/SignInScreen.tsx", 'export function SignIn() {\n  return (<View>\n    <TextInput placeholder="Password" secureTextEntry onChangeText={(t) => setPw(t)} />\n    <TextInput placeholder="Card number" keyboardType="number-pad" autoComplete="cc-number" />\n  </View>);\n}\n')
+
+def write_tier4(root, insecure):
+    """Second set of OWASP-based checks: one bad example each in the insecure app, the safe form in the clean app."""
+    jdir = "android/app/src/main/java/com/example/sample/"
+    if insecure:
+        write(root, jdir + "Crypto2.java",
+              "package com.example.sample;\nimport android.security.keystore.*;\npublic class Crypto2 {\n"
+              "  void keys() throws Exception { java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance(\"RSA\"); g.initialize(1024); }\n"
+              "  void spec() { new KeyGenParameterSpec.Builder(\"k\", KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_ENCRYPT).setUserAuthenticationValidityDurationSeconds(300).build(); }\n"
+              "  void prov() throws Exception { javax.crypto.Cipher.getInstance(\"AES/GCM/NoPadding\", \"BC\"); }\n"
+              "  void sock(String host) throws Exception { javax.net.ssl.SSLSocketFactory.getDefault().createSocket(host, 443); }\n"
+              "  Object read(java.io.InputStream in) throws Exception { return new java.io.ObjectInputStream(in).readObject(); }\n"
+              "  void prompt(androidx.biometric.BiometricPrompt.PromptInfo.Builder b) { b.setConfirmationRequired(false); }\n"
+              "  void web(android.webkit.WebView w) { w.getSettings().setAllowContentAccess(true); }\n"
+              "}\n")
+        write(root, jdir + "NotesProvider.java",
+              "package com.example.sample;\npublic class NotesProvider extends android.content.ContentProvider {\n"
+              "  public android.database.Cursor query(android.net.Uri uri, String[] p, String sel, String[] args, String order) {\n"
+              "    return db.rawQuery(\"SELECT * FROM notes WHERE id=\" + uri.getLastPathSegment(), null);\n  }\n}\n")
+        write(root, "android/app/src/main/res/xml/network_security_config.xml",
+              '<?xml version="1.0" encoding="utf-8"?>\n<network-security-config>\n  <domain-config>\n    <domain includeSubdomains="true">api.example.org</domain>\n'
+              '    <pin-set expiration="2020-01-01">\n      <pin digest="SHA-256">7HIpactkIAq2Y49orFOOQKurWxmmSFZhBCoQYcRhJ3Y=</pin>\n    </pin-set>\n  </domain-config>\n</network-security-config>\n')
+        write(root, "ios/Sample/Bridge.swift",
+              "import UIKit\nimport WebKit\nclass Bridge: NSObject, WKScriptMessageHandler {\n"
+              "  func setup(_ config: WKWebViewConfiguration, _ web: WKWebView) {\n    config.userContentController.add(self, name: \"native\")\n"
+              "    web.evaluateJavaScript(\"document.getElementById('balance').innerText\") { r, e in }\n    let old = UIWebView()\n  }\n"
+              "  func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool { handle(url); return true }\n"
+              "  func save(_ data: Data) {\n    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(\"session_token.txt\")\n"
+              "    do { try data.write(to: url) } catch { print(\"save failed\", error.localizedDescription) }\n"
+              "    var v = URLResourceValues(); v.isExcludedFromBackup = true\n  }\n"
+              "  let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 1024]\n}\n")
+    else:
+        write(root, jdir + "Crypto2.java",
+              "package com.example.sample;\nimport android.security.keystore.*;\npublic class Crypto2 {\n"
+              "  void keys() throws Exception { java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance(\"RSA\"); g.initialize(3072); }\n"
+              "  void spec() { new KeyGenParameterSpec.Builder(\"k\", KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY).setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG).build(); }\n"
+              "  void prov() throws Exception { javax.crypto.Cipher.getInstance(\"AES/GCM/NoPadding\"); }\n"
+              "  void sock(String host) throws Exception { javax.net.ssl.SSLSocket s = (javax.net.ssl.SSLSocket) javax.net.ssl.SSLSocketFactory.getDefault().createSocket(host, 443);\n"
+              "    if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, s.getSession())) throw new Exception(); }\n"
+              "  void web(android.webkit.WebView w) { w.getSettings().setJavaScriptEnabled(true); w.getSettings().setAllowContentAccess(false); }\n"
+              "}\n")
+        write(root, jdir + "NotesProvider.java",
+              "package com.example.sample;\npublic class NotesProvider extends android.content.ContentProvider {\n"
+              "  public android.database.Cursor query(android.net.Uri uri, String[] p, String sel, String[] args, String order) {\n"
+              "    return db.query(\"notes\", p, \"id=?\", new String[]{uri.getLastPathSegment()}, null, null, order);\n  }\n}\n")
+        write(root, "android/app/src/main/res/xml/network_security_config.xml",
+              '<?xml version="1.0" encoding="utf-8"?>\n<network-security-config>\n  <domain-config>\n    <domain includeSubdomains="true">api.example.org</domain>\n'
+              '    <pin-set expiration="2099-01-01">\n      <pin digest="SHA-256">7HIpactkIAq2Y49orFOOQKurWxmmSFZhBCoQYcRhJ3Y=</pin>\n    </pin-set>\n  </domain-config>\n</network-security-config>\n')
+        write(root, "ios/Sample/Bridge.swift",
+              "import UIKit\nimport WebKit\nclass Bridge: NSObject {\n"
+              "  func setup(_ web: WKWebView) { web.evaluateJavaScript(\"document.title\", in: nil, in: .defaultClient) { r in } }\n"
+              "  func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {\n"
+              "    guard options[.sourceApplication] as? String == \"com.example.companion\" else { return false }\n    return true\n  }\n"
+              "  func save(_ data: Data) {\n    let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(\"cache.bin\")\n"
+              "    do { try data.write(to: url) } catch {\n#if DEBUG\n      print(\"save failed\", error.localizedDescription)\n#endif\n    }\n  }\n"
+              "  let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits as String: 256]\n}\n")
+
 
 def build_all(out=OUT, seed=7):
     keys = fake_keys(seed)

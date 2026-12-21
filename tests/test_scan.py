@@ -112,7 +112,10 @@ class FixtureTests(unittest.TestCase):
         new_rules = {r for r, _ in self.planted["source"] if r.split(".")[0] in ("crypto",) or r.split(".", 1)[1] in (
             "tls-trust-all", "tls-old", "ats-weak-tls", "ats-insecure-exception", "pendingintent-mutable", "implicit-intent-sensitive",
             "fileprovider-broad", "safebrowsing-off", "webview-untrusted-url", "external-storage", "password-unmasked", "keyboard-cache",
-            "clipboard-sensitive", "privacy-manifest-missing", "att-missing")}
+            "clipboard-sensitive", "privacy-manifest-missing", "att-missing", "short-key", "key-multi-purpose", "explicit-provider",
+            "sslsocket-no-hostname", "unsafe-deserialization", "biometric-no-confirmation", "biometric-validity", "webview-content-access",
+            "provider-sql-injection", "pin-expired", "min-sdk-old", "uiwebview", "webview-bridge", "webview-js-world", "url-scheme-source",
+            "implementation-details", "backup-exclusion-hint", "ios-documents-shared")}
         bad = ["%s @ %s" % (f["check"] + "." + f["rule"], f["where"]) for f in report["findings"] if f["check"] + "." + f["rule"] in new_rules]
         self.assertFalse(bad, "clean fixture triggered pattern rules:\n  " + "\n  ".join(bad))
 
@@ -121,12 +124,16 @@ class FixtureTests(unittest.TestCase):
         f = next(f for f in report["findings"] if f["rule"] == "tls-trust-all")
         self.assertIn("MASTG-TEST-0282", f["standards"]["mastg"])
         self.assertIn("MASWE-0027", f["standards"]["maswe"])
-        self.assertGreater(report["coverage"]["covered"], 40)
-        self.assertEqual(report["coverage"]["total"], 294)
+        cov = report["coverage"]
+        self.assertGreater(cov["covered"], 80)
+        self.assertLess(cov["covered"], cov["applicable"])
+        self.assertEqual(cov["platforms"], ["android", "ios"])
         self.assertTrue(report["data_declarations"])
         md = open(os.path.join(OUT, "insecure", ".mobsec", "latest.md")).read()
         self.assertNotIn("MASTG-TEST-", md)
-        self.assertIn("Coverage:", md)
+        self.assertIn("OWASP checks:", md)
+        self.assertNotIn("of 294", md)
+        self.assertNotIn("294 tests", md)
         pdf = open(os.path.join(OUT, "insecure", ".mobsec", "latest.pdf"), "rb").read().decode("latin-1")
         self.assertIn("MASTG-TEST-0282", pdf)
 
@@ -177,7 +184,9 @@ class FixtureTests(unittest.TestCase):
 
     def test_setup_answers_command(self):
         proj = os.path.join(OUT, "asktest")
-        os.makedirs(proj, exist_ok=True)
+        import shutil
+        shutil.rmtree(proj, ignore_errors=True)
+        os.makedirs(proj)
         q = "Is this your app, or has its owner asked you in writing to test it?"
         res = subprocess.run([sys.executable, "-I", SCAN, "--project", proj, "--setup-answers", json.dumps({q: "No"})], capture_output=True, text=True)
         self.assertEqual(res.returncode, 3)
@@ -186,6 +195,20 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         saved = json.load(open(os.path.join(proj, ".mobsec.json")))
         self.assertEqual((saved["owner_confirmed"], saved["repo_visibility"]), (True, "public"))
+
+    def test_coverage_follows_app_platforms(self):
+        from mobsec.report import coverage, needs_tester, app_platforms, STANDARDS
+        ran = {"keys", "logs", "network", "crypto", "device", "resilience", "production", "reverse"}
+        both = coverage(ran, app_platforms(["android", "ios"], "flutter"))
+        android = coverage(ran, app_platforms(["android"], "flutter"))
+        native_ios = coverage(ran, app_platforms(["android", "ios"], "ios"))
+        self.assertLess(android["applicable"], both["applicable"])
+        self.assertEqual(android["platforms"], ["android"])
+        self.assertEqual(native_ios["platforms"], ["ios"])
+        self.assertLessEqual(both["applicable"], 190)
+        tests = [t["test"] for t in needs_tester([], {"android"})]
+        self.assertNotIn("MASTG-TEST-0348", tests)   # iOS-only traffic test
+        self.assertIn("MASTG-TEST-0218", tests)
 
     def test_parse_osv(self):
         from mobsec.privacy import parse_osv

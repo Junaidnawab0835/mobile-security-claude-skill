@@ -23,6 +23,7 @@ Cryptography check from source code. Read-only. When an encryption key or IV is 
 - Finds encryption keys and IVs written in the code: `SecretKeySpec("...")`, `Key.fromUtf8('...')`, `IV.fromLength(16)`, CryptoJS with a literal passphrase, `SymmetricKey(data: "...")`.
 - Finds MD5 or SHA-1 applied to passwords.
 - Finds `Math.random()`, `Random()` or `java.util.Random` next to tokens, codes, salts or keys.
+- Finds keys that are too short (AES under 128 bits, RSA under 2048), one key used both to sign and to encrypt, and the removed BouncyCastle or Crypto providers named explicitly.
 
 ## How to Use
 

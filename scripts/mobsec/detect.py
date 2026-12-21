@@ -217,9 +217,19 @@ def detect_payments(deps, text=""):
     return "none"
 
 
+_LOGIN_DEPS = ("firebase_auth", "@react-native-firebase/auth", "firebase-auth", "firebaseauth", "google_sign_in", "@react-native-google-signin/google-signin",
+               "sign_in_with_apple", "expo-apple-authentication", "expo-auth-session", "react-native-app-auth", "auth0", "react-native-auth0",
+               "auth0_flutter", "amplify_auth_cognito", "@aws-amplify/auth", "appwrite", "next-auth", "flutter_appauth", "pocketbase", "parse_server_sdk")
+_LOGIN_DEP_PREFIX = ("@clerk/", "clerk_")
+_LOGIN_CODE = re.compile(r"signInWith(?:Password|Email|OAuth|OtpCode|Otp|Credential|Popup|Redirect|IdToken)|createUserWithEmailAndPassword|signInWithEmailAndPassword|auth\.signUp\b|auth\.signIn\b|\bsignUp\s*\(|\bLoginScreen\b|\bSignInScreen\b|\bSignUpScreen\b|/login['\"/]|/signin['\"/]|/auth/token")
+
+
 def detect_login(deps, text=""):
-    blob = " ".join(deps).lower() + " " + text.lower()
-    return any(k in blob for k in ("auth", "login", "signin", "sign_in", "clerk", "supabase", "firebase"))
+    """Account login, not a device unlock: local_auth and LocalAuthentication do not count."""
+    dl = {d.lower() for d in deps}
+    if any(d in dl for d in _LOGIN_DEPS) or any(d.startswith(_LOGIN_DEP_PREFIX) for d in dl):
+        return True
+    return bool(_LOGIN_CODE.search(text or ""))
 
 
 def repo_visibility(root):

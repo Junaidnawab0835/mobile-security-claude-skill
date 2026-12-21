@@ -248,5 +248,105 @@ rule(id="bio-enrollment", rule="biometric-enrollment", check="resilience", sever
      risk="Anyone who knows the phone's PIN can add their own fingerprint and then pass your app's biometric check.",
      fix="Use setInvalidatedByBiometricEnrollment(true) on Android and .biometryCurrentSet on iOS (BIOMETRY_CURRENT_SET in react-native-keychain), and ask the user to log in again when the key is invalidated.")
 
+# ------------------------------------------------------------------ OWASP MASTG static tests, second set
+SWIFT = [".swift", ".m", ".mm"]
+rule(id="short-key", rule="short-key", check="crypto", severity="high", sure="confirmed", ext=CODE,
+     title="Encryption key is too short",
+     pattern=r"KeyGenerator[^;\n]{0,200}?\.init\s*\(\s*(?:40|56|64|80|96|112)\s*[,)]|\.initialize\s*\(\s*(?:512|768|1024|1536)\s*[,)]|RSAKeyGenParameterSpec\s*\(\s*(?:512|768|1024|1536)\b|setKeySize\s*\(\s*(?:40|56|64|80|96|112|512|768|1024|1536)\s*\)|kSecAttrKeySizeInBits(?:\s+as\s+String)?\s*[:=]\s*(?:NSNumber\(value:\s*)?(?:512|768|1024|1536)\b|modulusLength\s*:\s*(?:512|768|1024|1536)\b|RSAKeyGeneratorParameters\s*\([^)]*,\s*(?:512|768|1024|1536)\s*,",
+     proof="Line {line} creates a key below 128 bits (symmetric) or 2048 bits (RSA).", risk="Short keys can be broken by brute force.",
+     fix="Use 256-bit AES keys and at least 2048-bit RSA (3072 for new keys), or EC P-256. Better, let the Android Keystore or iOS Secure Enclave create the key.")
+rule(id="key-multi-purpose", rule="key-multi-purpose", check="crypto", severity="medium", sure="confirmed", ext=JVM,
+     title="One key is used both to sign and to encrypt",
+     pattern=r"KeyGenParameterSpec\.Builder\s*\(", call_args_requires=r"PURPOSE_SIGN[\s\S]*PURPOSE_(?:ENCRYPT|DECRYPT)|PURPOSE_(?:ENCRYPT|DECRYPT)[\s\S]*PURPOSE_SIGN",
+     proof="The key created on line {line} allows both signing and encryption.", risk="Using one key for two purposes can let an attacker turn one operation against the other.",
+     fix="Create one key for signing (PURPOSE_SIGN or PURPOSE_VERIFY) and a separate key for encryption (PURPOSE_ENCRYPT or PURPOSE_DECRYPT).")
+rule(id="explicit-provider", rule="explicit-provider", check="crypto", severity="medium", sure="confirmed", ext=JVM,
+     title="Old crypto provider named explicitly",
+     pattern=r"(?:Cipher|MessageDigest|Mac|Signature|KeyGenerator|KeyPairGenerator|SecretKeyFactory|KeyFactory|SecureRandom|KeyAgreement)\.getInstance\s*\(\s*\"[^\"]+\"\s*,\s*(?:\"(?:BC|SC|Crypto|SpongyCastle|BouncyCastle)\"|new\s+BouncyCastleProvider\s*\(|BouncyCastleProvider\s*\()",
+     proof="Line {line} asks for the BouncyCastle, SpongyCastle or Crypto provider by name.", risk="These providers were removed from Android (Crypto in 9, BouncyCastle in 12), so the call fails on new phones or uses an unmaintained copy.",
+     fix="Drop the provider argument so Android uses its maintained default (Conscrypt). Use \"AndroidKeyStore\" only for Keystore keys.")
+rule(id="sslsocket-no-hostname", rule="sslsocket-no-hostname", check="network", severity="high", sure="likely", ext=JVM,
+     title="Raw SSLSocket without a hostname check",
+     pattern=r"(?:SSLSocketFactory|sslSocketFactory|socketFactory)[^;\n]{0,80}\.createSocket\s*\(",
+     unless_file=r"HostnameVerifier|getDefaultHostnameVerifier|setEndpointIdentificationAlgorithm\s*\(\s*\"HTTPS\"|endpointIdentificationAlgorithm\s*=\s*\"HTTPS\"",
+     proof="Line {line} opens an SSLSocket, and nothing in the file checks that the certificate belongs to the host.",
+     risk="SSLSocket does not check the host name by itself, so any valid certificate for any site is accepted. The network security config does not apply to it either.",
+     fix="Call HttpsURLConnection.getDefaultHostnameVerifier().verify(host, socket.session) after the handshake, or set SSLParameters.endpointIdentificationAlgorithm = \"HTTPS\". Better, use OkHttp or HttpsURLConnection.")
+rule(id="pin-expired", rule="pin-expired", check="network", severity="medium", sure="confirmed", ext=[".xml"], requires_file=r"<pin-set",
+     title="Certificate pins have expired",
+     pattern=r"<pin-set\b[^>]*\bexpiration\s*=\s*\"(\d{4}-\d{2}-\d{2})\"", date_group=1,
+     proof="The pin set on line {line} expired, so Android stopped enforcing it.", risk="The app now trusts any certificate the system trusts for that domain, while the team may think pinning is still on.",
+     fix="Update the pins and move the expiration date forward, or remove the expiration and plan pin rotation with a backup pin.")
+rule(id="min-sdk-old", rule="min-sdk-old", check="production", severity="low", sure="confirmed", ext=[".gradle", ".kts"],
+     title="App still runs on old Android versions",
+     pattern=r"minSdk(?:Version)?\s*[=:(]?\s*(\d{2})\b", num_group=1, num_max=23,
+     proof="minSdk is set on line {line} to a version older than Android 7.", risk="Old Android versions no longer get security fixes and lack protections such as the default network security config.",
+     fix="Raise minSdk to 24 or later if your users allow it, and check Build.VERSION.SDK_INT before sensitive features.")
+rule(id="webview-content-access-on", rule="webview-content-access", check="network", severity="medium", sure="confirmed", ext=JVM + [".dart"],
+     title="WebView can read content providers",
+     pattern=r"setAllowContentAccess\s*\(\s*true|allowContentAccess\s*[:=]\s*true",
+     proof="Line {line} turns on content provider access in a WebView.", risk="JavaScript in the page can read your app's content providers, even those not exported.",
+     fix="Call setAllowContentAccess(false) unless the WebView must load content:// URLs.")
+rule(id="webview-content-access-default", rule="webview-content-access", check="network", severity="low", sure="likely", ext=JVM,
+     title="WebView keeps content provider access on (the default)",
+     pattern=r"setJavaScriptEnabled\s*\(\s*true|javaScriptEnabled\s*=\s*true",
+     unless_file=r"setAllowContentAccess\s*\(\s*false|allowContentAccess\s*=\s*false",
+     proof="The WebView on line {line} runs JavaScript, and content provider access is not turned off in the file.",
+     risk="Content access is on by default, so script in the page can read content:// URLs from your app.",
+     fix="Add settings.setAllowContentAccess(false) next to setJavaScriptEnabled.")
+rule(id="ios-backup-hint", rule="backup-exclusion-hint", check="device", severity="low", sure="likely", ext=SWIFT + [".dart"] + JS,
+     title="Backup exclusion is used to protect files",
+     pattern=r"isExcludedFromBackup\s*=\s*true|NSURLIsExcludedFromBackupKey|excludeFromBackup\s*\(",
+     proof="Line {line} marks a file as excluded from backup.", risk="Apple says this is only a hint; the file can still end up in a backup or on a restored device.",
+     fix="Do not rely on it for secrets. Keep secrets in the Keychain, or encrypt the file with a Keychain key, and keep caches in Library/Caches.")
+rule(id="bio-no-confirmation", rule="biometric-no-confirmation", check="resilience", severity="low", sure="confirmed", ext=JVM,
+     title="Biometric prompt passes without a tap",
+     pattern=r"setConfirmationRequired\s*\(\s*false\s*\)",
+     proof="Line {line} lets a face match approve the action without the user tapping to confirm.", risk="Looking at the phone is enough to approve, which is too easy for payments or other sensitive actions.",
+     fix="Keep the default (confirmation required) for payments, transfers and other sensitive actions.")
+rule(id="bio-validity", rule="biometric-validity", check="resilience", severity="medium", sure="confirmed", ext=JVM,
+     title="Biometric key stays unlocked after one match",
+     pattern=r"setUserAuthenticationValidityDurationSeconds\s*\(\s*([1-9]\d*)|setUserAuthenticationParameters\s*\(\s*([1-9]\d*)",
+     proof="The key on line {line} stays usable for some seconds after one fingerprint or face match.", risk="Anyone holding the unlocked phone in that window can use the key without a new match.",
+     fix="Use a duration of 0 (setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG)) so every use needs a match, and pass a CryptoObject to the prompt.")
+rule(id="uiwebview", rule="uiwebview", check="network", severity="high", sure="confirmed", ext=SWIFT + [".h"],
+     title="Deprecated UIWebView is used",
+     pattern=r"\bUIWebView\b",
+     proof="Line {line} uses UIWebView.", risk="UIWebView cannot fully turn off JavaScript and has no process isolation; App Store Connect rejects new apps and updates that contain it.",
+     fix="Replace it with WKWebView.")
+rule(id="deserialization", rule="unsafe-deserialization", check="network", severity="medium", sure="likely", ext=JVM,
+     title="Objects rebuilt from data that may come from outside",
+     pattern=r"new\s+ObjectInputStream\s*\(|ObjectInputStream\s*\(|getSerializableExtra\s*\(|\.getSerializable\s*\(|\bXMLDecoder\s*\(",
+     unless_near={"pattern": r"ObjectInputFilter|setObjectInputFilter|resolveClass", "window": 600},
+     proof="Line {line} deserialises Java objects, and no class filter is set nearby.", risk="Data from an Intent, file or network response can create unexpected objects and run code paths you did not intend.",
+     fix="Pass plain data (JSON, Parcelable with known fields) instead of Serializable objects, or set an ObjectInputFilter that allows only your own classes.")
+rule(id="provider-sqli", rule="provider-sql-injection", check="network", severity="high", sure="likely", ext=JVM,
+     requires_file=r"extends\s+(?:[\w.]+\.)?ContentProvider\b|:\s*(?:[\w.]+\.)?ContentProvider\s*\(",
+     title="SQL built from input in a ContentProvider",
+     pattern=r"(?:rawQuery|execSQL)\s*\(\s*\"[^\"]*\"\s*\+|(?:rawQuery|execSQL)\s*\([^;)]*\+\s*(?:selection|uri|segment|getLastPathSegment|lastPathSegment|id)\b|\$\{(?:selection|uri\.lastPathSegment|id)\}",
+     proof="Line {line} joins request input into an SQL string inside a ContentProvider.", risk="Another app can send a crafted URI or selection and read or change other rows.",
+     fix="Use query() with selectionArgs placeholders (?) or SQLiteQueryBuilder with setStrict(true) and a projection map.")
+rule(id="ios-log-details", rule="implementation-details", check="logs", severity="low", sure="likely", guard_to="skip", ext=SWIFT,
+     title="Error details printed to the log",
+     pattern=r"(?:NSLog|print|debugPrint|dump|os_log)\s*\([^)\n]*(?:\berror\b|localizedDescription|debugDescription|callStackSymbols|#function|#file|__FUNCTION__)",
+     proof="Line {line} prints an error, function name or stack to the system log outside a DEBUG check.", risk="The log shows how the app works inside, which helps someone studying it.",
+     fix="Wrap debug logging in #if DEBUG, and use os_log or Logger with .private for any value.")
+rule(id="ios-url-source", rule="url-scheme-source", check="network", severity="low", sure="likely", ext=SWIFT,
+     title="URL scheme handler does not check the calling app",
+     pattern=r"func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*open\s+url\s*:|openURLContexts\s+URLContexts\s*:|onOpenURL\s*\{",
+     unless_file=r"sourceApplication",
+     proof="The URL handler on line {line} never reads sourceApplication.", risk="Any app or web page can open your scheme and trigger what the handler does.",
+     fix="For handlers that do something sensitive, check options[.sourceApplication] (or URLContext.options.sourceApplication) against your own apps, and ask the user to confirm the action.")
+rule(id="ios-webview-bridge", rule="webview-bridge", check="network", severity="medium", sure="likely", ext=SWIFT,
+     title="WKWebView exposes native code to web pages",
+     pattern=r"\.add\s*\(\s*self\s*,\s*name\s*:|addScriptMessageHandler\s*\(|WKScriptMessageHandlerWithReply",
+     proof="Line {line} registers a script message handler that page JavaScript can call.", risk="If the WebView ever loads a page you do not control, that page can call your native handler.",
+     fix="Load only your own pages in that WebView, check message.frameInfo.securityOrigin before acting, and expose only the actions the page needs.")
+rule(id="ios-eval-js-world", rule="webview-js-world", check="network", severity="low", sure="likely", ext=SWIFT,
+     title="JavaScript runs in the page's own world",
+     pattern=r"\.evaluateJavaScript\s*\((?![^)\n]*\bin\s*:)",
+     proof="Line {line} uses evaluateJavaScript without a content world.", risk="Scripts on the page can change the functions your script relies on and feed it false data.",
+     fix="Use evaluateJavaScript(_:in:in:completionHandler:) with .defaultClient so your script runs isolated from the page.")
+
 json.dump({"_note": "Generated pattern rules. Each rule's MASTG and MASWE ids are in standards.json under its check.rule name.", "rules": R}, sys.stdout, indent=1)
 sys.stdout.write("\n")

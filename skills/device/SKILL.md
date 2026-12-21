@@ -43,6 +43,12 @@ The skill gives three canary values to type into a test account, records for 90 
 
 Names the package when the project holds more than one app. The scanner's `--skip-logs` option skips the recording when the user cannot use the app right now.
 
+## Also checked from code
+
+- Files with account data written to the iOS Documents folder while the Files app can see it.
+- `isExcludedFromBackup` used as if it protected secrets.
+- Overlay protection on sensitive screens, for payments and health apps.
+
 ## Steps
 
 1. Confirm setup exists and ownership is confirmed:

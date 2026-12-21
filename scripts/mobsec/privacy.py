@@ -32,7 +32,8 @@ class PrivacyState(object):
             self.expo_privacy_manifest = True
         if _ATT_CALL.search(text):
             self.att_seen = True
-        if base in LOCKFILES:
+        low = base.lower()
+        if base in LOCKFILES or low in ("bom.json", "sbom.json", "bom.xml") or low.endswith((".cdx.json", ".spdx.json", ".spdx", ".cdx.xml")):
             self.lockfiles.append(rel)
 
 
@@ -87,7 +88,7 @@ def finish(state, deps, stores, framework):
 def dependency_vulns(root, lockfiles, timeout=120):
     """Run osv-scanner offline on the project's lockfiles. Returns (findings, not_tested)."""
     if not lockfiles:
-        return [], [NotTested("deps", "no-source", "no lockfile found (package-lock.json, yarn.lock, pubspec.lock, Podfile.lock)")]
+        return [], [NotTested("deps", "no-source", "no lockfile or SBOM found (package-lock.json, yarn.lock, pubspec.lock, Podfile.lock, bom.json, *.spdx.json)")]
     exe = shutil.which("osv-scanner")
     if not exe:
         return [], [NotTested("deps", "tool-missing", "install osv-scanner, then download its database once yourself with `osv-scanner scan source --offline-vulnerabilities --download-offline-databases .`; mobsec then runs it offline")]

@@ -33,23 +33,41 @@ def standards_line(std):
     return ", ".join(parts)
 
 
-def coverage(ran_checks):
-    """How many distinct MASTG tests the checks that ran cover, out of the total."""
+def app_platforms(stores, framework):
+    """Platforms the app ships on, from the setup answers."""
+    plats = {p for p in (stores or []) if p in ("android", "ios")}
+    if framework in ("android", "ios"):
+        plats = {framework}
+    return plats or {"android", "ios"}
+
+
+def _applies(test_id, plats):
+    entry = STANDARDS["catalog"].get(test_id)
+    return bool(entry) and entry[1] not in ("deprecated", "placeholder") and (entry[0] in plats or entry[0] not in ("android", "ios"))
+
+
+def coverage(ran_checks, plats):
+    """OWASP tests that apply to this app, how many the checks that ran cover, and how many need a device."""
+    applicable = {t for t in STANDARDS["catalog"] if _applies(t, plats)}
     covered = set()
     for key, entry in STANDARDS["rules"].items():
         if key.split(".", 1)[0] in ran_checks:
-            covered.update(entry.get("mastg", []))
-    tests = STANDARDS["tests"]
-    total = STANDARDS["totals"]
-    return {"covered": len(covered), "total": total["mastg_tests"],
-            "android": sum(1 for t in covered if tests.get(t, {}).get("platform") == "android"),
-            "ios": sum(1 for t in covered if tests.get(t, {}).get("platform") == "ios"), "maswe_total": total["maswe"]}
+            covered.update(t for t in entry.get("mastg", []) if t in applicable)
+    needs_device = sum(1 for t in applicable if STANDARDS["catalog"][t][1] == "dynamic")
+    return {"covered": len(covered), "applicable": len(applicable), "needs_device": needs_device, "platforms": sorted(plats)}
 
 
-def needs_tester(profiles):
+def platform_words(plats):
+    names = {"android": "Android", "ios": "iOS"}
+    return " and ".join(names[p] for p in sorted(plats))
+
+
+def needs_tester(profiles, plats):
     out = []
     for item in STANDARDS["needs_tester"]:
         p = item["profiles"]
+        if not _applies(item["test"], plats):
+            continue
         if p == "all" or set(p) & set(profiles or []):
             t = STANDARDS["tests"].get(item["test"], {})
             out.append({"test": item["test"], "title": t.get("title", ""), "what": item["what"]})
@@ -160,6 +178,7 @@ def build_report(findings, not_tested, not_scanned, command, ran_checks, context
     findings = apply_accepted(findings, config)
     findings.sort(key=lambda f: (SEV_RANK[f.severity], f.check, f.path or "", f.line))
     result, missing = result_for(findings, not_tested, command, ran_checks)
+    plats = app_platforms(context.get("stores"), context.get("framework"))
     counts = {s: sum(1 for f in findings if f.severity == s and not f.accepted) for s in SEVERITIES}
     diff = diff_against_previous(findings, out_dir)
     report = {
@@ -171,24 +190,27 @@ def build_report(findings, not_tested, not_scanned, command, ran_checks, context
         "diff": diff,
         "context": {k: (safe_text(v, 200) if isinstance(v, str) else v) for k, v in context.items()},
         "do_this_first": do_this_first(findings),
-        "findings": [_with_standards(f) for f in findings],
-        "accepted": [_with_standards(f) for f in findings if f.accepted],
+        "findings": [_with_standards(f, plats) for f in findings],
+        "accepted": [_with_standards(f, plats) for f in findings if f.accepted],
         "not_tested": [nt.to_dict() for nt in not_tested],
         "missing_required": [m.to_dict() for m in missing],
         "not_scanned": [{"path": safe_text(p, 200), "reason": r} for p, r in not_scanned[:50]],
         "profile_advice": profile_advice(context.get("profiles") or []),
         "ran_checks": sorted(ran_checks),
-        "coverage": coverage(ran_checks),
-        "needs_tester": needs_tester(context.get("profiles") or []),
+        "coverage": coverage(ran_checks, plats),
+        "needs_tester": needs_tester(context.get("profiles") or [], plats),
         "data_declarations": context.get("data_declarations") or [],
     }
     report["context"].pop("data_declarations", None)
     return report
 
 
-def _with_standards(f):
+def _with_standards(f, plats):
+    """Attach OWASP ids, keeping only tests for the platforms this app ships on."""
     d = f.to_dict()
-    d["standards"] = standards_for(f.check, f.rule)
+    std = dict(standards_for(f.check, f.rule))
+    std["mastg"] = [t for t in std.get("mastg", []) if _applies(t, plats)]
+    d["standards"] = std
     return d
 
 
@@ -207,7 +229,8 @@ def render_markdown(report):
         lines.append("Build: %s" % ctx["build"])
     cov = report.get("coverage")
     if cov:
-        lines.append("Coverage: %d of %d OWASP mobile tests checked statically. OWASP ids for each finding are in the JSON and PDF reports." % (cov["covered"], cov["total"]))
+        lines.append("OWASP checks: %d of the %d tests that apply to this %s app ran from code and the build. %d more need a running app or a tester." % (
+            cov["covered"], cov["applicable"], platform_words(cov["platforms"]), cov["needs_device"]))
     if ctx.get("rooted_device"):
         lines.append("Device: ROOTED. Findings marked (rooted) show what a rooted attacker sees, not a normal phone.")
     lines.append("")

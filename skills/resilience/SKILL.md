@@ -21,6 +21,8 @@ Tamper resistance and local authentication. Read-only. Source checks always run;
 - Looks for root and jailbreak detection, debugger detection, hook detection (Frida, Xposed, Substrate), emulator detection, Play Integrity or App Attest, and signature checks. A RASP SDK such as freeRASP counts for all of them. Missing controls are reported only for payments, health and video apps, because OWASP treats them as defence in depth.
 - Finds biometric prompts that return a yes/no answer instead of unlocking a key, PIN fallback, and keys that stay valid after a new fingerprint is enrolled.
 - Finds StrictMode set outside a debug check.
+- Finds biometric prompts that approve without a tap, and keys that stay unlocked for seconds after one match.
+- In an iOS build, reads the code signature version and reports formats older than Apple's current one.
 - In the build: native libraries with debug information or symbol tables, code that is not position independent, C code without stack protection, Objective-C without ARC, APKs signed with the v1 scheme only, and signing keys shorter than 2048 bits.
 
 ## How to Use

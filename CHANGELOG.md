@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 (2026-12-21)
+
+- 24 more checks for the static OWASP MASTG tests that were not covered: short keys, keys used for two purposes, removed crypto providers, raw SSLSocket without a hostname check, expired certificate pins, WebView content access, object deserialisation, SQL injection in content providers, old minimum SDK, iOS backup exclusion used for secrets, files exposed in the iOS Files app, biometric prompts without confirmation or with a long validity, UIWebView, iOS script message handlers, `evaluateJavaScript` without a content world, URL scheme handlers that do not check the caller, error details in iOS logs, the Google Play Services security provider and overlay protection (payments and health apps), the iOS code signature format, and SBOM files in the dependency check.
+- OWASP coverage counts only current tests for the platforms the app ships on, and findings show only the OWASP ids for those platforms. Retired and placeholder OWASP tests are no longer counted or mapped.
+- Login is no longer guessed from device-unlock packages such as local_auth.
+
 ## 0.2.1 (2026-12-21)
 
 - Setup questions appear as clickable options on three screens, with detected answers marked "(Recommended)" and an "Other" box. The scanner builds the screens (`--detect` returns `ask`) and saves the picked labels (`--setup-answers`). Plain-text questions remain as a fallback.
