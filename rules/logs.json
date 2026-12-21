@@ -2,38 +2,159 @@
   "_comment": "Log detectors. A finding needs a log call on the line and a sensitive term in the same statement. Severities apply when the call is not guarded by a debug check.",
   "version": 1,
   "log_calls": {
-    "javascript": ["console\\.(?:log|info|debug|warn|error|trace|table|dir)\\s*\\(", "\\blogger\\.(?:log|info|debug|warn|error|trace)\\s*\\("],
-    "kotlin_java": ["\\bLog\\.(?:v|d|i|w|e|wtf)\\s*\\(", "\\bTimber\\.(?:v|d|i|w|e)\\s*\\(", "System\\.out\\.print(?:ln)?\\s*\\(", "\\bprintln\\s*\\("],
-    "dart": ["\\bprint\\s*\\(", "\\bdebugPrint\\s*\\(", "\\blog\\s*\\(", "\\blogger\\.(?:d|i|w|e|v|t|f)\\s*\\("],
-    "swift": ["\\bprint\\s*\\(", "\\bNSLog\\s*\\(", "\\bos_log\\s*\\(", "\\bdebugPrint\\s*\\(", "Logger\\(\\)\\.(?:log|info|debug|error)\\s*\\("]
+    "javascript": [
+      "console\\.(?:log|info|debug|warn|error|trace|table|dir)\\s*\\(",
+      "\\blogger\\.(?:log|info|debug|warn|error|trace)\\s*\\("
+    ],
+    "kotlin_java": [
+      "\\bLog\\.(?:v|d|i|w|e|wtf)\\s*\\(",
+      "\\bTimber\\.(?:v|d|i|w|e)\\s*\\(",
+      "System\\.out\\.print(?:ln)?\\s*\\(",
+      "\\bprintln\\s*\\("
+    ],
+    "dart": [
+      "\\bprint\\s*\\(",
+      "\\bdebugPrint\\s*\\(",
+      "\\blog\\s*\\(",
+      "\\blogger\\.(?:d|i|w|e|v|t|f)\\s*\\("
+    ],
+    "swift": [
+      "\\bprint\\s*\\(",
+      "\\bNSLog\\s*\\(",
+      "\\bos_log\\s*\\(",
+      "\\bdebugPrint\\s*\\(",
+      "Logger\\(\\)\\.(?:log|info|debug|error)\\s*\\("
+    ]
   },
   "sensitive_terms": [
-    {"id": "password", "pattern": "(?i)\\bpass(?:word|wd|phrase)?\\b", "severity": "high", "label": "password"},
-    {"id": "token", "pattern": "(?i)\\b(?:access|refresh|id|auth|bearer|session|jwt)?_?tokens?\\b|\\bjwt\\b|\\bbearer\\b", "severity": "high", "label": "token"},
-    {"id": "otp", "pattern": "(?i)\\b(?:otp|one[_-]?time[_-]?code|verification[_-]?code|sms[_-]?code|pin)\\b", "severity": "high", "label": "one-time code"},
-    {"id": "card", "pattern": "(?i)\\b(?:card[_-]?number|cardnumber|cvv|cvc|pan|expiry|exp[_-]?date)\\b", "severity": "critical", "label": "card number"},
-    {"id": "secret", "pattern": "(?i)\\b(?:secret|api[_-]?key|apikey|private[_-]?key|credentials?)\\b", "severity": "high", "label": "secret or key"},
-    {"id": "email", "pattern": "(?i)\\be-?mail\\b", "severity": "medium", "label": "email address"},
-    {"id": "phone", "pattern": "(?i)\\b(?:phone|mobile)[_-]?(?:number|no)?\\b", "severity": "medium", "label": "phone number"},
-    {"id": "user-object", "pattern": "(?i)\\b(?:user|profile|account|session|auth)\\b\\s*[,)]|JSON\\.stringify\\s*\\(\\s*(?:user|profile|session|response|res|data)\\b", "severity": "medium", "label": "whole user or session object"},
-    {"id": "request-dump", "pattern": "(?i)\\b(?:headers|request|response|req|res)\\b\\s*[,)]|\\.headers\\b", "severity": "medium", "label": "request or response dump"},
-    {"id": "health", "pattern": "(?i)\\b(?:diagnosis|medication|heart[_-]?rate|blood|symptom|prescription)\\b", "severity": "high", "label": "health data"},
-    {"id": "location", "pattern": "(?i)\\b(?:latitude|longitude|lat|lng|coords?|location)\\b", "severity": "medium", "label": "location"}
+    {
+      "id": "password",
+      "pattern": "(?i)\\b(?:password|passwd|passphrase|pwd)s?\\b",
+      "severity": "high",
+      "label": "password"
+    },
+    {
+      "id": "token",
+      "pattern": "(?i)\\b(?:access|refresh|id|auth|bearer|session|jwt)?_?tokens?\\b|\\bjwt\\b|\\bbearer\\b",
+      "severity": "high",
+      "label": "token"
+    },
+    {
+      "id": "otp",
+      "pattern": "(?i)\\b(?:otp|one[_-]?time[_-]?code|verification[_-]?code|sms[_-]?code|pin)\\b",
+      "severity": "high",
+      "label": "one-time code"
+    },
+    {
+      "id": "card",
+      "pattern": "(?i)\\b(?:card[_-]?number|cardnumber|cvv|cvc|pan|expiry|exp[_-]?date)\\b",
+      "severity": "critical",
+      "label": "card number"
+    },
+    {
+      "id": "secret",
+      "pattern": "(?i)\\b(?:secret|api[_-]?key|apikey|private[_-]?key|credentials?)\\b",
+      "severity": "high",
+      "label": "secret or key"
+    },
+    {
+      "id": "email",
+      "pattern": "(?i)\\be-?mail\\b",
+      "severity": "medium",
+      "label": "email address"
+    },
+    {
+      "id": "phone",
+      "pattern": "(?i)\\b(?:phone|mobile)[_-]?(?:number|no)?\\b",
+      "severity": "medium",
+      "label": "phone number"
+    },
+    {
+      "id": "user-object",
+      "pattern": "(?i)\\b(?:user|profile|account|session|auth)\\b\\s*[,)]|JSON\\.stringify\\s*\\(\\s*(?:user|profile|session|response|res|data)\\b",
+      "severity": "medium",
+      "label": "whole user or session object"
+    },
+    {
+      "id": "request-dump",
+      "pattern": "(?i)\\b(?:headers|request|response|req|res)\\b\\s*[,)]|\\.headers\\b",
+      "severity": "medium",
+      "label": "request or response dump"
+    },
+    {
+      "id": "health",
+      "pattern": "(?i)\\b(?:diagnosis|medication|heart[_-]?rate|blood|symptom|prescription)\\b",
+      "severity": "high",
+      "label": "health data"
+    },
+    {
+      "id": "location",
+      "pattern": "(?i)\\b(?:latitude|longitude|lat|lng|coords?|location)\\b",
+      "severity": "medium",
+      "label": "location"
+    }
   ],
   "debug_guards": [
-    "__DEV__", "kDebugMode", "kReleaseMode", "BuildConfig\\.DEBUG", "#if DEBUG", "process\\.env\\.NODE_ENV\\s*[!=]==?\\s*['\"](?:development|production)['\"]", "isDebug", "DEBUG\\b"
+    "__DEV__",
+    "kDebugMode",
+    "kReleaseMode",
+    "BuildConfig\\.DEBUG",
+    "#if DEBUG",
+    "process\\.env\\.NODE_ENV\\s*[!=]==?\\s*['\"](?:development|production)['\"]",
+    "isDebug",
+    "DEBUG\\b"
   ],
   "network_loggers": [
-    {"id": "axios-logger", "pattern": "(?i)axios-logger|axios-debug-log|axios\\.interceptors\\.(?:request|response)\\.use\\([^)]*console\\.log", "severity": "high", "label": "Axios request logger"},
-    {"id": "http-logging-interceptor", "pattern": "HttpLoggingInterceptor(?:\\.Level\\.(?:BODY|HEADERS))?", "severity": "high", "label": "OkHttp logging interceptor"},
-    {"id": "dio-log", "pattern": "LogInterceptor\\s*\\(|PrettyDioLogger|requestBody\\s*:\\s*true|responseBody\\s*:\\s*true", "severity": "high", "label": "Dio log interceptor"},
-    {"id": "alamofire-logger", "pattern": "NetworkLogger|AlamofireNetworkActivityLogger|EventMonitor", "severity": "medium", "label": "Alamofire event logger"},
-    {"id": "reactotron", "pattern": "reactotron", "severity": "medium", "label": "Reactotron"},
-    {"id": "flipper-network", "pattern": "flipper.*network|NetworkFlipperPlugin", "severity": "low", "label": "Flipper network plugin"}
+    {
+      "id": "axios-logger",
+      "pattern": "(?i)axios-logger|axios-debug-log|axios\\.interceptors\\.(?:request|response)\\.use\\([^)]*console\\.log",
+      "severity": "high",
+      "label": "Axios request logger"
+    },
+    {
+      "id": "http-logging-interceptor",
+      "pattern": "HttpLoggingInterceptor(?:\\.Level\\.(?:BODY|HEADERS))?",
+      "severity": "high",
+      "label": "OkHttp logging interceptor"
+    },
+    {
+      "id": "dio-log",
+      "pattern": "LogInterceptor\\s*\\(|PrettyDioLogger|requestBody\\s*:\\s*true|responseBody\\s*:\\s*true",
+      "severity": "high",
+      "label": "Dio log interceptor"
+    },
+    {
+      "id": "alamofire-logger",
+      "pattern": "NetworkLogger|AlamofireNetworkActivityLogger|EventMonitor",
+      "severity": "medium",
+      "label": "Alamofire event logger"
+    },
+    {
+      "id": "reactotron",
+      "pattern": "reactotron",
+      "severity": "medium",
+      "label": "Reactotron"
+    },
+    {
+      "id": "flipper-network",
+      "pattern": "flipper.*network|NetworkFlipperPlugin",
+      "severity": "low",
+      "label": "Flipper network plugin"
+    }
   ],
   "analytics_pii": [
-    {"id": "analytics-email", "pattern": "(?i)(?:identify|setUserId|setUserProperties|setUser|logEvent|track|capture)\\s*\\([^)]*\\b(?:email|phone|name|address)\\b", "severity": "medium", "label": "Personal data sent to analytics or crash tool"},
-    {"id": "crash-user-data", "pattern": "(?i)(?:Sentry\\.setUser|crashlytics\\(\\)\\.setUserId|setCustomKey|Bugsnag\\.setUser)\\s*\\([^)]*\\b(?:email|phone|name)\\b", "severity": "low", "label": "Personal data attached to crash reports"}
+    {
+      "id": "analytics-email",
+      "pattern": "(?i)(?:identify|setUserId|setUserProperties|setUser|logEvent|track|capture)\\s*\\([^)]*\\b(?:email|phone|name|address)\\b",
+      "severity": "medium",
+      "label": "Personal data sent to analytics or crash tool"
+    },
+    {
+      "id": "crash-user-data",
+      "pattern": "(?i)(?:Sentry\\.setUser|crashlytics\\(\\)\\.setUserId|setCustomKey|Bugsnag\\.setUser)\\s*\\([^)]*\\b(?:email|phone|name)\\b",
+      "severity": "low",
+      "label": "Personal data attached to crash reports"
+    }
   ],
   "release_log_strip": {
     "react-native": "babel-plugin-transform-remove-console",

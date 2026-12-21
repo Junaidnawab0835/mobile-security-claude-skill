@@ -16,7 +16,7 @@ _DEBUGGABLE_RELEASE = re.compile(r"(?s)release\s*\{[^}]*debuggable\s*(?:=|\s)\s*
 _MINIFY_RELEASE_OFF = re.compile(r"(?s)release\s*\{[^}]*(?:minifyEnabled|isMinifyEnabled)\s*(?:=|\s)\s*false")
 _ABI_FILTERS = re.compile(r"abiFilters?\s*[\(\+=]*\s*['\"](?:armeabi-v7a|x86)['\"]\s*\)?\s*$", re.M)
 _SIGNING_DEBUG_FOR_RELEASE = re.compile(r"(?s)release\s*\{[^}]*signingConfig\s*(?:=|\s)\s*signingConfigs\.debug")
-_STAGING_URL = re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)?(?:staging|stage|dev|test|sandbox|localhost|ngrok(?:-free)?\.(?:app|io)|loca\.lt|trycloudflare\.com|10\.0\.2\.2)[a-z0-9./:-]*")
+_STAGING_URL = re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)?(?:(?:staging|stage|dev|test|sandbox|localhost)(?=[.:/]|$)|[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|io)|[a-z0-9-]+\.loca\.lt|[a-z0-9-]+\.trycloudflare\.com|10\.0\.2\.2)[a-z0-9./:-]*")
 _MOCK_FLAGS = re.compile(r"(?i)\b(?:USE_MOCK|MOCK_API|ENABLE_MOCK|useMock|mockMode|isMock|DEMO_MODE|demoMode|SKIP_AUTH|skipAuth|BYPASS_AUTH|bypassAuth)\b\s*[:=]\s*(?:true|1|['\"]true['\"])")
 _DEMO_ACCOUNT = re.compile(r"(?i)\b(?:demo|test)[_-]?(?:user|account|email)\b\s*[:=]\s*['\"][^'\"]+@")
 _PRIVACY_URL = re.compile(r"(?i)privacy[_-]?(?:policy)?[_-]?(?:url|link)?\s*[:=]\s*['\"]https?://[^'\"]+")
@@ -29,7 +29,7 @@ _IOS_USAGE_KEYS = {
     "NSCameraUsageDescription": ("camera", re.compile(r"(?i)expo-camera|react-native-camera|react-native-vision-camera|camera\b|AVCaptureDevice|image_picker|ImagePicker")),
     "NSPhotoLibraryUsageDescription": ("photo library", re.compile(r"(?i)expo-image-picker|react-native-image-picker|PHPhotoLibrary|image_picker|ImagePicker|photo_manager")),
     "NSMicrophoneUsageDescription": ("microphone", re.compile(r"(?i)expo-av|Audio\.Recording|AVAudioRecorder|record\b|microphone|flutter_sound")),
-    "NSLocationWhenInUseUsageDescription": ("location", re.compile(r"(?i)expo-location|geolocation|CLLocationManager|geolocator|location\b")),
+    "NSLocationWhenInUseUsageDescription": ("location", re.compile(r"(?i)expo-location|navigator\.geolocation|@react-native-community/geolocation|CLLocationManager|\bgeolocator\b|\blocation:\s*\^|FusedLocationProviderClient|LocationManager\b|requestLocationPermission|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION")),
     "NSContactsUsageDescription": ("contacts", re.compile(r"(?i)expo-contacts|react-native-contacts|CNContactStore|flutter_contacts")),
     "NSUserTrackingUsageDescription": ("tracking", re.compile(r"(?i)ATTrackingManager|expo-tracking-transparency|app_tracking_transparency|facebook|admob|adjust|appsflyer")),
 }

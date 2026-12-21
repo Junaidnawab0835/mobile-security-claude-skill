@@ -652,7 +652,7 @@ def scan_android_build(path, project_package=None):
             continue
         data = zf.read(n)
         rel = "%s!%s" % (build_name, n)
-        if low.endswith(".map"):
+        if low.endswith(".map") and not n.startswith("BUNDLE-METADATA/"):
             res.add(Finding("reverse", "source-map", "medium", "Source map shipped inside the app", rel, "A .map file maps minified code back to your source.",
                             "Turn off source maps in the release bundler, or upload them privately to your crash tool. Capacitor: set build.sourcemap false in vite.config / webpack for production.",
                             risk="Anyone can read your original source code, comments and file names.", retest="/mobsec:reverse <build>", path=rel, fp_source="map|%s" % n))

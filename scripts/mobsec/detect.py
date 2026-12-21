@@ -52,6 +52,25 @@ def detect_framework(root):
     return "unknown", "no framework marker found"
 
 
+
+def find_named(root, pattern, limit=20, max_depth=6):
+    """Find files whose basename matches a glob pattern, skipping build and dependency folders.
+    Bounded by depth and count so a huge build/ tree never slows detection down."""
+    import fnmatch
+    from .config import DEFAULT_SKIP_DIRS
+    skip = set(DEFAULT_SKIP_DIRS)
+    out = []
+    root = os.path.abspath(root)
+    for cur, dirs, files in os.walk(root):
+        depth = cur[len(root):].count(os.sep)
+        dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".") and depth < max_depth]
+        for f in files:
+            if fnmatch.fnmatch(f, pattern):
+                out.append(os.path.join(cur, f))
+                if len(out) >= limit:
+                    return out
+    return out
+
 def dependencies(root):
     """Return a set of dependency names across package.json, pubspec, Gradle and Podfile."""
     names = set()
@@ -70,12 +89,12 @@ def dependencies(root):
             m = re.match(r"^\s{2}([A-Za-z0-9_]+)\s*:", line)
             if m:
                 names.add(m.group(1))
-    for gradle in glob.glob(os.path.join(root, "**", "build.gradle*"), recursive=True)[:20]:
+    for gradle in find_named(root, "build.gradle*", 20):
         if "node_modules" in gradle or "/build/" in gradle:
             continue
         for m in re.finditer(r"(?:implementation|api|compileOnly)\s*\(?\s*['\"]([A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)", _read(gradle)):
             names.add(m.group(1))
-    for pod in glob.glob(os.path.join(root, "**", "Podfile"), recursive=True)[:5]:
+    for pod in find_named(root, "Podfile", 5):
         for m in re.finditer(r"pod\s+['\"]([A-Za-z0-9_\-/]+)['\"]", _read(pod)):
             names.add(m.group(1))
     return names
@@ -110,7 +129,7 @@ def package_ids(root, framework):
             m = re.search(r"applicationId\s*[=(]?\s*['\"]([A-Za-z0-9_.]+)['\"]", _read(gradle))
             if m and "android" not in out:
                 out["android"] = m.group(1)
-    for pbx in glob.glob(os.path.join(root, "**", "project.pbxproj"), recursive=True)[:3]:
+    for pbx in find_named(root, "project.pbxproj", 3):
         m = re.search(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([A-Za-z0-9_.\-$()]+);", _read(pbx))
         if m and "ios" not in out and "$(" not in m.group(1):
             out["ios"] = m.group(1)
@@ -150,7 +169,7 @@ def detect_backend(root, deps):
     if any("supabase" in d for d in dep_l) or os.path.isdir(os.path.join(root, "supabase")):
         found.append("supabase")
     if any("firebase" in d or "firestore" in d for d in dep_l) or os.path.isfile(os.path.join(root, "firebase.json")) \
-            or glob.glob(os.path.join(root, "**", "google-services.json"), recursive=True):
+            or find_named(root, "google-services.json", 1):
         found.append("firebase")
     api_markers = ["express", "fastify", "hono", "koa", "next", "@trpc/server", "nestjs", "@nestjs/core"]
     if any(m in dep_l for m in api_markers) or os.path.isdir(os.path.join(root, "api")) \
@@ -240,22 +259,24 @@ def adb_devices():
 
 
 def sample_source_text(root, limit=400000):
-    """A quick text sample from likely app source files, for profile guessing."""
+    """A quick text sample from app source files, for profile guessing. Skips build and dependency folders."""
+    from .config import DEFAULT_SKIP_DIRS
+    skip = set(DEFAULT_SKIP_DIRS)
     chunks = []
     total = 0
-    for pattern in ("src/**/*.*", "app/**/*.*", "lib/**/*.dart", "components/**/*.*", "screens/**/*.*", "*.js", "*.ts", "*.tsx"):
-        for p in glob.glob(os.path.join(root, pattern), recursive=True):
-            if "node_modules" in p or "/build/" in p:
+    root = os.path.abspath(root)
+    for cur, dirs, files in os.walk(root):
+        depth = cur[len(root):].count(os.sep)
+        dirs[:] = sorted(d for d in dirs if d not in skip and not d.startswith(".") and depth < 8)
+        for f in sorted(files):
+            if not f.endswith((".js", ".jsx", ".ts", ".tsx", ".dart", ".kt", ".java", ".swift")):
                 continue
-            if not p.endswith((".js", ".jsx", ".ts", ".tsx", ".dart", ".kt", ".java", ".swift")):
-                continue
-            t = _read(p, 64 * 1024)
+            t = _read(os.path.join(cur, f), 64 * 1024)
             chunks.append(t)
             total += len(t)
-            if total > limit:
+            if total >= limit:
                 return "\n".join(chunks)
     return "\n".join(chunks)
-
 
 def detect_all(root):
     root = os.path.abspath(root)

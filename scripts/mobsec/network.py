@@ -16,7 +16,8 @@ _WEBVIEW_DEBUG = re.compile(r"setWebContentsDebuggingEnabled\s*\(\s*true")
 _CAP_WEBVIEW_DEBUG = re.compile(r"webContentsDebuggingEnabled\s*:\s*true")
 _WEBVIEW_REMOTE = re.compile(r"loadUrl\s*\(|source\s*=\s*\{\{\s*uri|WebView\s*\(|InAppWebView|WKWebView|webview_flutter")
 _INTENT_FILTER_HTTP = re.compile(r"<intent-filter(?![^>]*android:autoVerify\s*=\s*\"true\")[^>]*>(?:(?!</intent-filter>).)*<data[^>]*android:scheme\s*=\s*\"https?\"", re.S)
-_CUSTOM_SCHEME = re.compile(r"<data[^>]*android:scheme\s*=\s*\"(?!https?|content|file)([a-z][a-z0-9+.\-]*)\"")
+_CUSTOM_SCHEME = re.compile(r"<data[^>]*android:scheme\s*=\s*\"(?!(?:https?|content|file|mailto|tel|sms|smsto|mms|geo|market)\")([a-z][a-z0-9+.\-]*)\"")
+_QUERIES_BLOCK = re.compile(r"(?s)<queries>.*?</queries>")
 _OAUTH_IN_SCHEME = re.compile(r"(?i)(?:redirect(?:Uri|Url|_uri|_url)|callback)\s*[:=]\s*['\"]([a-z][a-z0-9+.\-]*)://")
 _PINNING = re.compile(r"CertificatePinner|NSPinnedDomains|TrustKit|ssl_pinning|sslPinning|pinnedCertificates|SecTrustEvaluate|badCertificateCallback|react-native-ssl-pinning|http_certificate_pinning")
 _AI_HOSTS = re.compile(r"https://(?:api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.groq\.com|api\.cohere\.ai|api\.replicate\.com)")
@@ -52,7 +53,10 @@ def scan_text_for_network(text, rel_path, ext, framework):
                                "Add android:autoVerify=\"true\" and host assetlinks.json at /.well-known/ on your domain, so other apps cannot claim your links.",
                                sure="likely", risk="Another app can register the same link and receive tokens or codes sent to it.",
                                retest=retest, path=rel_path, line=line, fp_source="applink|%d" % line))
+        queries = [(q.start(), q.end()) for q in _QUERIES_BLOCK.finditer(text)]
         for m in _CUSTOM_SCHEME.finditer(text):
+            if any(a <= m.start() < b for a, b in queries):
+                continue  # <queries> declares what the app may open, not what it receives
             scheme = m.group(1)
             line = text.count("\n", 0, m.start()) + 1
             out.append(Finding("network", "custom-scheme", "low", "Custom URL scheme %s://" % scheme, "%s:%d" % (rel_path, line),

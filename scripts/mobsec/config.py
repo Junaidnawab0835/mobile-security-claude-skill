@@ -10,7 +10,7 @@ DEFAULT_SKIP_DIRS = [
     "node_modules", "Pods", "build", ".gradle", ".dart_tool", "DerivedData", ".git",
     ".idea", ".vscode", ".expo", ".expo-shared", "ios/build", "android/build",
     "android/.gradle", "android/app/build", ".next", "dist", "coverage", "__pycache__",
-    ".mobsec", "vendor", ".svn", ".hg", "web-build", ".turbo", ".parcel-cache",
+    ".mobsec", "vendor", "ephemeral", ".packages", ".plugin_symlinks", ".svn", ".hg", "web-build", ".turbo", ".parcel-cache",
 ]
 
 QUESTIONS = [

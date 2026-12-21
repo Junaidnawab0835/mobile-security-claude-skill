@@ -126,7 +126,8 @@ class SourceScan:
             self._device_static()
         if do_network:
             blob = "\n".join(self.sample)
-            if blob and not pinning_present(blob) and any(p in self.profiles for p in ("payments", "health")):
+            own_api = bool(set(self.backends or []) - {"none", "revenuecat", "stripe-only"})
+            if blob and own_api and not pinning_present(blob) and any(p in self.profiles for p in ("payments", "health")):
                 self.findings.append(Finding("network", "pinning-missing", "medium", "No certificate pinning on a payments or health app", "project",
                                              "No pinning library or configuration found in the code.",
                                              "Pin your API's certificate or public key (OkHttp CertificatePinner, NSPinnedDomains, TrustKit, react-native-ssl-pinning, http_certificate_pinning). Plan for certificate rotation.",
