@@ -24,7 +24,7 @@ from mobsec.config import ProjectConfig, QUESTIONS  # noqa: E402
 from mobsec.detect import detect_all  # noqa: E402
 from mobsec.model import NotTested, Finding, safe_text  # noqa: E402
 
-ALL_CHECKS = ["keys", "reverse", "logs", "device", "network", "backend", "production"]
+ALL_CHECKS = ["keys", "reverse", "logs", "device", "network", "crypto", "backend", "production"]
 
 
 def parse_value(q, raw):
@@ -197,13 +197,15 @@ def run_scan(args, config):
                "tools": det["tools"]}
 
     # Source checks
-    source_checks = [c for c in checks if c in ("keys", "logs", "network", "backend", "production", "device")]
+    source_checks = [c for c in checks if c in ("keys", "logs", "network", "crypto", "backend", "production", "device")]
     if source_checks:
         ss = SourceScan(root, config, framework, backends, profiles, stores).run(source_checks)
         findings.extend(ss.findings)
         not_tested.extend(ss.not_tested)
         ran.update(source_checks)
         context["source_stats"] = ss.stats
+        if ss.data_declarations:
+            context["data_declarations"] = ss.data_declarations
         not_scanned = ss.not_scanned
     else:
         not_scanned = []

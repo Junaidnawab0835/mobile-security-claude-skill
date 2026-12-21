@@ -1,69 +1,359 @@
 {
   "_comment": "Every planted problem in the insecure fixture, as check.rule and a path fragment. test_scan.py fails if any is missing. The clean fixture must produce no critical or high finding.",
   "source": [
-    ["keys.openai", "src/api.ts"],
-    ["keys.openai", "app.json"],
-    ["keys.expo-extra", "app.json"],
-    ["keys.supabase-secret", "src/api.ts"],
-    ["keys.stripe-secret", ".env"],
-    ["keys.aws-access-key", ".env"],
-    ["keys.secret-file", ".env"],
-    ["keys.history-anthropic", "src/old.ts"],
-    ["logs.password", "src/api.ts"],
-    ["logs.card", "src/screens/PaymentScreen.tsx"],
-    ["network.http-url", "src/api.ts"],
-    ["network.ai-direct-call", "src/api.ts"],
-    ["network.cleartext", "AndroidManifest.xml"],
-    ["device.exported-activity", "AndroidManifest.xml"],
-    ["device.plain-token-storage", "src/api.ts"],
-    ["backend.rls-missing", "0001_init.sql"],
-    ["backend.rls-policy-true", "0001_init.sql"],
-    ["backend.firebase-open", "firestore.rules"],
-    ["backend.route-no-auth", "api/orders.js"],
-    ["backend.rate-limit-missing", "api/orders.js"],
-    ["backend.purchase-client-trusted", "api/orders.js"],
-    ["reverse.debuggable", "build.gradle"],
-    ["reverse.debug-signing", "build.gradle"],
-    ["production.target-sdk-low", "build.gradle"],
-    ["production.permission-unused", "AndroidManifest.xml"],
-    ["production.privacy-policy-missing", "project"],
-    ["production.account-deletion-missing", "project"]
+    [
+      "keys.openai",
+      "src/api.ts"
+    ],
+    [
+      "keys.openai",
+      "app.json"
+    ],
+    [
+      "keys.expo-extra",
+      "app.json"
+    ],
+    [
+      "keys.supabase-secret",
+      "src/api.ts"
+    ],
+    [
+      "keys.stripe-secret",
+      ".env"
+    ],
+    [
+      "keys.aws-access-key",
+      ".env"
+    ],
+    [
+      "keys.secret-file",
+      ".env"
+    ],
+    [
+      "keys.history-anthropic",
+      "src/old.ts"
+    ],
+    [
+      "logs.password",
+      "src/api.ts"
+    ],
+    [
+      "logs.card",
+      "src/screens/PaymentScreen.tsx"
+    ],
+    [
+      "network.http-url",
+      "src/api.ts"
+    ],
+    [
+      "network.ai-direct-call",
+      "src/api.ts"
+    ],
+    [
+      "network.cleartext",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.exported-activity",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.plain-token-storage",
+      "src/api.ts"
+    ],
+    [
+      "backend.rls-missing",
+      "0001_init.sql"
+    ],
+    [
+      "backend.rls-policy-true",
+      "0001_init.sql"
+    ],
+    [
+      "backend.firebase-open",
+      "firestore.rules"
+    ],
+    [
+      "backend.route-no-auth",
+      "api/orders.js"
+    ],
+    [
+      "backend.rate-limit-missing",
+      "api/orders.js"
+    ],
+    [
+      "backend.purchase-client-trusted",
+      "api/orders.js"
+    ],
+    [
+      "reverse.debuggable",
+      "build.gradle"
+    ],
+    [
+      "reverse.debug-signing",
+      "build.gradle"
+    ],
+    [
+      "production.target-sdk-low",
+      "build.gradle"
+    ],
+    [
+      "production.permission-unused",
+      "AndroidManifest.xml"
+    ],
+    [
+      "production.privacy-policy-missing",
+      "project"
+    ],
+    [
+      "production.account-deletion-missing",
+      "project"
+    ],
+    [
+      "network.tls-trust-all",
+      "lib/net/client.dart"
+    ],
+    [
+      "network.tls-trust-all",
+      "Net.java"
+    ],
+    [
+      "network.tls-trust-all",
+      "Web.java"
+    ],
+    [
+      "network.tls-trust-all",
+      "Session.swift"
+    ],
+    [
+      "network.tls-old",
+      "Net.java"
+    ],
+    [
+      "network.ats-weak-tls",
+      "ios/Sample/Info.plist"
+    ],
+    [
+      "network.ats-insecure-exception",
+      "ios/Sample/Info.plist"
+    ],
+    [
+      "network.pendingintent-mutable",
+      "Net.java"
+    ],
+    [
+      "network.implicit-intent-sensitive",
+      "Net.java"
+    ],
+    [
+      "network.fileprovider-broad",
+      "file_paths.xml"
+    ],
+    [
+      "network.safebrowsing-off",
+      "Net.java"
+    ],
+    [
+      "network.webview-untrusted-url",
+      "Net.java"
+    ],
+    [
+      "crypto.weak-cipher",
+      "Net.java"
+    ],
+    [
+      "crypto.ecb-mode",
+      "Net.java"
+    ],
+    [
+      "crypto.ecb-mode",
+      "vault.dart"
+    ],
+    [
+      "crypto.hardcoded-key",
+      "vault.dart"
+    ],
+    [
+      "crypto.hardcoded-key",
+      "Net.java"
+    ],
+    [
+      "crypto.static-iv",
+      "vault.dart"
+    ],
+    [
+      "crypto.weak-hash",
+      "Net.java"
+    ],
+    [
+      "crypto.insecure-random",
+      "client.dart"
+    ],
+    [
+      "crypto.insecure-random",
+      "SignInScreen.tsx"
+    ],
+    [
+      "device.external-storage",
+      "Net.java"
+    ],
+    [
+      "device.password-unmasked",
+      "login_screen.dart"
+    ],
+    [
+      "device.password-unmasked",
+      "SignInScreen.tsx"
+    ],
+    [
+      "device.keyboard-cache",
+      "login_screen.dart"
+    ],
+    [
+      "device.keyboard-cache",
+      "SignInScreen.tsx"
+    ],
+    [
+      "device.clipboard-sensitive",
+      "login_screen.dart"
+    ],
+    [
+      "production.privacy-manifest-missing",
+      "project"
+    ],
+    [
+      "production.att-missing",
+      "project"
+    ]
   ],
   "apk": [
-    ["reverse.debuggable", "AndroidManifest.xml"],
-    ["reverse.debug-certificate", "insecure.apk"],
-    ["reverse.debug-compile", "classes.dex"],
-    ["reverse.plain-js-bundle", "index.android.bundle"],
-    ["reverse.dev-bundle", "index.android.bundle"],
-    ["reverse.source-map", "index.android.bundle.map"],
-    ["reverse.premium-client-only", "insecure.apk"],
-    ["keys.openai", "index.android.bundle"],
-    ["keys.supabase-secret", "index.android.bundle"],
-    ["keys.stripe-secret", "assets/.env"],
-    ["keys.database-url", "assets/.env"],
-    ["keys.secret-file", "assets/.env"],
-    ["keys.aws-access-key", "classes.dex"],
-    ["network.cleartext", "AndroidManifest.xml"],
-    ["network.applink-unverified", "AndroidManifest.xml"],
-    ["device.backup-allowed", "AndroidManifest.xml"],
-    ["device.exported-activity", "AndroidManifest.xml"],
-    ["device.exported-provider", "AndroidManifest.xml"]
+    [
+      "reverse.debuggable",
+      "AndroidManifest.xml"
+    ],
+    [
+      "reverse.debug-certificate",
+      "insecure.apk"
+    ],
+    [
+      "reverse.debug-compile",
+      "classes.dex"
+    ],
+    [
+      "reverse.plain-js-bundle",
+      "index.android.bundle"
+    ],
+    [
+      "reverse.dev-bundle",
+      "index.android.bundle"
+    ],
+    [
+      "reverse.source-map",
+      "index.android.bundle.map"
+    ],
+    [
+      "reverse.premium-client-only",
+      "insecure.apk"
+    ],
+    [
+      "keys.openai",
+      "index.android.bundle"
+    ],
+    [
+      "keys.supabase-secret",
+      "index.android.bundle"
+    ],
+    [
+      "keys.stripe-secret",
+      "assets/.env"
+    ],
+    [
+      "keys.database-url",
+      "assets/.env"
+    ],
+    [
+      "keys.secret-file",
+      "assets/.env"
+    ],
+    [
+      "keys.aws-access-key",
+      "classes.dex"
+    ],
+    [
+      "network.cleartext",
+      "AndroidManifest.xml"
+    ],
+    [
+      "network.applink-unverified",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.backup-allowed",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.exported-activity",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.exported-provider",
+      "AndroidManifest.xml"
+    ]
   ],
   "aab": [
-    ["reverse.debuggable", "AndroidManifest.xml"],
-    ["device.backup-allowed", "AndroidManifest.xml"],
-    ["device.exported-service", "AndroidManifest.xml"],
-    ["keys.openai", "index.android.bundle"],
-    ["keys.anthropic", "config.json"]
+    [
+      "reverse.debuggable",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.backup-allowed",
+      "AndroidManifest.xml"
+    ],
+    [
+      "device.exported-service",
+      "AndroidManifest.xml"
+    ],
+    [
+      "keys.openai",
+      "index.android.bundle"
+    ],
+    [
+      "keys.anthropic",
+      "config.json"
+    ]
   ],
   "ipa": [
-    ["reverse.debuggable", "embedded.mobileprovision"],
-    ["reverse.push-dev", "embedded.mobileprovision"],
-    ["network.cleartext", "Info.plist"],
-    ["device.file-sharing", "Info.plist"],
-    ["keys.openai", "Sample"],
-    ["reverse.plain-js-bundle", "main.jsbundle"],
-    ["reverse.source-map", "main.jsbundle.map"],
-    ["keys.firebase-config", "GoogleService-Info.plist"]
+    [
+      "reverse.debuggable",
+      "embedded.mobileprovision"
+    ],
+    [
+      "reverse.push-dev",
+      "embedded.mobileprovision"
+    ],
+    [
+      "network.cleartext",
+      "Info.plist"
+    ],
+    [
+      "device.file-sharing",
+      "Info.plist"
+    ],
+    [
+      "keys.openai",
+      "Sample"
+    ],
+    [
+      "reverse.plain-js-bundle",
+      "main.jsbundle"
+    ],
+    [
+      "reverse.source-map",
+      "main.jsbundle.map"
+    ],
+    [
+      "keys.firebase-config",
+      "GoogleService-Info.plist"
+    ]
   ]
 }

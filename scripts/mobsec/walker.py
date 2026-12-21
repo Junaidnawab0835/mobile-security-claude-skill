@@ -13,7 +13,7 @@ TEXT_EXTENSIONS = {
     ".properties", ".xml", ".dart", ".yaml", ".yml", ".swift", ".m", ".h", ".plist", ".env",
     ".toml", ".ini", ".cfg", ".conf", ".sql", ".rules", ".md", ".txt", ".html", ".css", ".sh",
     ".py", ".rb", ".go", ".rs", ".php", ".vue", ".svelte", ".graphql", ".prisma", ".pbxproj",
-    ".entitlements", ".strings", ".xcconfig", ".lock", ".pem", ".key", ".crt", ".cer", ".p8",
+    ".entitlements", ".strings", ".xcconfig", ".lock", ".pem", ".key", ".crt", ".cer", ".p8", ".xcprivacy",
 }
 
 

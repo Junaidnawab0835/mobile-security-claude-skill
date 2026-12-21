@@ -6,17 +6,54 @@ import os
 from .model import SEVERITIES, SEV_RANK, load_rules, safe_text, worse
 
 REQUIRED = {
-    "release": ["reverse", "keys", "keys-build", "logs", "network", "production"],
-    "audit": ["keys", "logs", "network"],
+    "release": ["reverse", "keys", "keys-build", "logs", "network", "crypto", "production"],
+    "audit": ["keys", "logs", "network", "crypto"],
 }
 CHECK_LABELS = {
     "reverse": "Reverse engineering", "keys": "Exposed keys (source)", "keys-build": "Exposed keys (built app)", "keys-history": "Exposed keys (git history)",
     "logs": "Logs (code)", "logs-live": "Logs (live, on the phone)", "device": "Device exposure", "device-live": "Device exposure (on the phone)",
-    "network": "Network and entry points", "backend": "Backend", "production": "Production readiness", "source": "Source scan",
+    "network": "Network and entry points", "crypto": "Cryptography", "deps": "Dependency vulnerabilities", "resilience": "Tamper and reverse-engineering resistance", "backend": "Backend", "production": "Production readiness", "source": "Source scan",
     "reverse-signing": "Signing certificate", "reverse-ios-debug": "iOS debug flag", "reverse-ios-code": "iOS compiled code",
     "backend-supabase": "Backend (Supabase rules)", "backend-firebase": "Backend (Firebase rules)", "backend-api": "Backend (API code)",
 }
 PROFILES = load_rules("profiles.json")
+STANDARDS = load_rules("standards.json")
+
+
+def standards_for(check, rule):
+    """MASTG tests, MASWE weaknesses and OWASP API Top 10 item for a check.rule."""
+    entry = STANDARDS["rules"].get("%s.%s" % (check, rule)) or STANDARDS["rules"].get("%s.*" % check)
+    return entry or {"mastg": [], "maswe": []}
+
+
+def standards_line(std):
+    parts = list(std.get("mastg", [])) + list(std.get("maswe", []))
+    if std.get("api"):
+        parts.append("OWASP " + std["api"])
+    return ", ".join(parts)
+
+
+def coverage(ran_checks):
+    """How many distinct MASTG tests the checks that ran cover, out of the total."""
+    covered = set()
+    for key, entry in STANDARDS["rules"].items():
+        if key.split(".", 1)[0] in ran_checks:
+            covered.update(entry.get("mastg", []))
+    tests = STANDARDS["tests"]
+    total = STANDARDS["totals"]
+    return {"covered": len(covered), "total": total["mastg_tests"],
+            "android": sum(1 for t in covered if tests.get(t, {}).get("platform") == "android"),
+            "ios": sum(1 for t in covered if tests.get(t, {}).get("platform") == "ios"), "maswe_total": total["maswe"]}
+
+
+def needs_tester(profiles):
+    out = []
+    for item in STANDARDS["needs_tester"]:
+        p = item["profiles"]
+        if p == "all" or set(p) & set(profiles or []):
+            t = STANDARDS["tests"].get(item["test"], {})
+            out.append({"test": item["test"], "title": t.get("title", ""), "what": item["what"]})
+    return out
 
 
 def apply_profiles(findings, profiles):
@@ -134,15 +171,25 @@ def build_report(findings, not_tested, not_scanned, command, ran_checks, context
         "diff": diff,
         "context": {k: (safe_text(v, 200) if isinstance(v, str) else v) for k, v in context.items()},
         "do_this_first": do_this_first(findings),
-        "findings": [f.to_dict() for f in findings],
-        "accepted": [f.to_dict() for f in findings if f.accepted],
+        "findings": [_with_standards(f) for f in findings],
+        "accepted": [_with_standards(f) for f in findings if f.accepted],
         "not_tested": [nt.to_dict() for nt in not_tested],
         "missing_required": [m.to_dict() for m in missing],
         "not_scanned": [{"path": safe_text(p, 200), "reason": r} for p, r in not_scanned[:50]],
         "profile_advice": profile_advice(context.get("profiles") or []),
         "ran_checks": sorted(ran_checks),
+        "coverage": coverage(ran_checks),
+        "needs_tester": needs_tester(context.get("profiles") or []),
+        "data_declarations": context.get("data_declarations") or [],
     }
+    report["context"].pop("data_declarations", None)
     return report
+
+
+def _with_standards(f):
+    d = f.to_dict()
+    d["standards"] = standards_for(f.check, f.rule)
+    return d
 
 
 def render_markdown(report):
@@ -158,6 +205,9 @@ def render_markdown(report):
         ", ".join(ctx.get("profiles") or []) or "generic", "yes" if ctx.get("owner_confirmed") else "NO"))
     if ctx.get("build"):
         lines.append("Build: %s" % ctx["build"])
+    cov = report.get("coverage")
+    if cov:
+        lines.append("OWASP MASTG coverage: %d of %d tests checked statically by this run (Android %d, iOS %d)." % (cov["covered"], cov["total"], cov["android"], cov["ios"]))
     if ctx.get("rooted_device"):
         lines.append("Device: ROOTED. Findings marked (rooted) show what a rooted attacker sees, not a normal phone.")
     lines.append("")
@@ -183,6 +233,9 @@ def render_markdown(report):
         lines.append("Fix:      %s" % f["fix"])
         if f["retest"]:
             lines.append("Retest:   %s" % f["retest"])
+        std = standards_line(f.get("standards") or {})
+        if std:
+            lines.append("OWASP:    %s" % std)
         lines.append("")
     if report["accepted"]:
         lines.append("ACCEPTED")
@@ -199,6 +252,16 @@ def render_markdown(report):
             seen.add(key)
             label = CHECK_LABELS.get(nt["check"], nt["check"])
             lines.append("- %s: %s%s" % (label, nt["text"], (". " + nt["detail"]) if nt.get("detail") else ""))
+        lines.append("")
+    if report.get("needs_tester"):
+        lines.append("NEEDS A DEVICE OR A TESTER (OWASP MASTG tests a static scan cannot run)")
+        for t in report["needs_tester"]:
+            lines.append("- %s %s: %s" % (t["test"], t["title"], t["what"]))
+        lines.append("")
+    if report.get("data_declarations"):
+        lines.append("STORE PRIVACY FORMS (starting point for Play Data safety and App Store privacy labels; check each SDK's own page)")
+        for d in report["data_declarations"]:
+            lines.append("- %s: %s. Purpose: %s.%s%s" % (d["sdk"], ", ".join(d["data"]), d["purpose"], " Shared with the provider." if d["shared"] else "", " Used for tracking." if d["tracking"] else ""))
         lines.append("")
     if report["profile_advice"]:
         lines.append("PROFILE CHECKLIST (not verified by the scanner; confirm each by hand)")

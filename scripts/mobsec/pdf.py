@@ -264,6 +264,9 @@ def render_pdf(report, path, version, check_labels):
         meta.append(("Build", ctx["build"]))
     if not d.get("first_run"):
         meta.append(("Since last run", "new %d, fixed %d, still open %d, accepted %d" % (d["new"], d["fixed"], d["still_open"], d["accepted"])))
+    cov = report.get("coverage")
+    if cov:
+        meta.append(("OWASP MASTG", "%d of %d tests checked statically (Android %d, iOS %d)" % (cov["covered"], cov["total"], cov["android"], cov["ios"])))
     if ctx.get("rooted_device"):
         meta.append(("Device", "ROOTED. Findings marked (rooted) show what a rooted attacker sees, not a normal phone."))
     for k, v in meta:
@@ -311,6 +314,10 @@ def render_pdf(report, path, version, check_labels):
         doc.labeled("Fix", f["fix"])
         if f.get("retest"):
             doc.labeled("Retest", f["retest"])
+        std = f.get("standards") or {}
+        parts = list(std.get("mastg", [])) + list(std.get("maswe", [])) + (["OWASP " + std["api"]] if std.get("api") else [])
+        if parts:
+            doc.labeled("OWASP", ", ".join(parts))
         doc.y -= 6
         doc.page.line(MARGIN, doc.y, PAGE_W - MARGIN, doc.y, RULE, 0.5)
 
@@ -335,6 +342,24 @@ def render_pdf(report, path, version, check_labels):
             items.append("%s: %s%s" % (check_labels.get(nt["check"], nt["check"]), nt["text"], (". " + nt["detail"]) if nt.get("detail") else ""))
         doc.bullets(items, 9)
 
+    if report.get("needs_tester"):
+        doc.heading("Needs a device or a tester")
+        doc.paragraph("OWASP MASTG tests that a static scan cannot run. Ask a tester for these, or run them yourself with a proxy and a rooted test device.", "F1", 8.5, MUTED)
+        doc.bullets(["%s %s: %s" % (t["test"], t["title"], t["what"]) for t in report["needs_tester"]], 8.5)
+
+    if report.get("data_declarations"):
+        doc.heading("Store privacy forms")
+        doc.paragraph("A starting point for Google Play Data safety and App Store privacy labels, from the SDKs found in the app. Check each SDK's own disclosure page before you submit.", "F1", 8.5, MUTED)
+        rows = []
+        for d in report["data_declarations"]:
+            flags = []
+            if d["shared"]:
+                flags.append("shared with the provider")
+            if d["tracking"]:
+                flags.append("tracking")
+            rows.append("%s: %s. Purpose: %s.%s" % (d["sdk"], ", ".join(d["data"]), d["purpose"], (" " + ", ".join(flags).capitalize() + ".") if flags else ""))
+        doc.bullets(rows, 8.5)
+
     if report["profile_advice"]:
         doc.heading("Profile checklist")
         doc.paragraph("Not verified by the scanner. Confirm each by hand before release.", "F1", 8.5, MUTED)
@@ -353,6 +378,7 @@ def render_pdf(report, path, version, check_labels):
         "Confirmed means mobsec saw the problem directly. Likely means it read it from code or configuration.",
         "Key values are never included. A key finding shows the detector, the location, the length and a 4-character fingerprint only.",
         "Re-run the Retest command after a fix. The next report lists what is new, fixed and still open.",
+        "OWASP ids point to the matching test in the OWASP Mobile Application Security Testing Guide (MASTG) and weakness list (MASWE) at mas.owasp.org.",
     ], 8.5)
 
     data = doc.render("mobsec %s   |   key values are never included in this report" % version, "page %d of %d")

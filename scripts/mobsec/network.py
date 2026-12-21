@@ -19,7 +19,7 @@ _INTENT_FILTER_HTTP = re.compile(r"<intent-filter(?![^>]*android:autoVerify\s*=\
 _CUSTOM_SCHEME = re.compile(r"<data[^>]*android:scheme\s*=\s*\"(?!(?:https?|content|file|mailto|tel|sms|smsto|mms|geo|market)\")([a-z][a-z0-9+.\-]*)\"")
 _QUERIES_BLOCK = re.compile(r"(?s)<queries>.*?</queries>")
 _OAUTH_IN_SCHEME = re.compile(r"(?i)(?:redirect(?:Uri|Url|_uri|_url)|callback)\s*[:=]\s*['\"]([a-z][a-z0-9+.\-]*)://")
-_PINNING = re.compile(r"CertificatePinner|NSPinnedDomains|TrustKit|ssl_pinning|sslPinning|pinnedCertificates|SecTrustEvaluate|badCertificateCallback|react-native-ssl-pinning|http_certificate_pinning")
+_PINNING = re.compile(r"CertificatePinner|NSPinnedDomains|TrustKit|ssl_pinning|sslPinning|pinnedCertificates|SecTrustEvaluate|setTrustedCertificatesBytes|SecurityContext\(\s*withTrustedRoots\s*:\s*false|<pin-set|react-native-ssl-pinning|http_certificate_pinning|ssl_pinning_plugin")
 _AI_HOSTS = re.compile(r"https://(?:api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.groq\.com|api\.cohere\.ai|api\.replicate\.com)")
 _AI_SDK_CLIENT = re.compile(r"new\s+(?:OpenAI|Anthropic|GoogleGenerativeAI|Mistral|Groq)\s*\(|dangerouslyAllowBrowser\s*:\s*true|OpenAI\.apiKey\s*=|GenerativeModel\s*\(")
 

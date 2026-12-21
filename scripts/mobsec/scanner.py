@@ -4,6 +4,9 @@ import re
 
 from . import backend as backend_mod
 from . import production as production_mod
+from . import privacy as privacy_mod
+from . import static_rules
+from .detect import dependencies
 from .keys import scan_text_for_keys, scan_file_name, scan_expo_extra
 from .logs import scan_text_for_logs
 from .model import Finding, NotTested
@@ -13,7 +16,7 @@ from .walker import Walker, TEXT_EXTENSIONS
 
 CODE_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".kt", ".kts", ".java", ".dart", ".swift", ".m", ".vue", ".svelte"}
 _FLAG_SECURE = re.compile(r"FLAG_SECURE|preventScreenCaptureAsync|usePreventScreenCapture|FlutterWindowManager|ScreenProtector|screen_protector|isCaptured|userDidTakeScreenshotNotification|secureTextEntry.*captur|ScreenCaptureProtection|react-native-screen-capture|react-native-prevent-screenshot")
-_PLAIN_STORAGE_TOKEN = re.compile(r"(?i)(?:AsyncStorage\.setItem|SharedPreferences|getSharedPreferences|UserDefaults(?:\.standard)?\.set|localStorage\.setItem|Hive\.box|prefs\.setString|sharedPreferences\.setString)\s*\(?[^;\n]{0,120}?\b(?:token|jwt|session|password|refresh|secret|api[_-]?key)\b")
+_PLAIN_STORAGE_TOKEN = re.compile(r"(?i)(?:AsyncStorage\.setItem|SharedPreferences|getSharedPreferences|UserDefaults(?:\.standard)?\.set|NSUserDefaults\s+standardUserDefaults\]\s*setObject|localStorage\.setItem|Hive\.box|\bbox\.put|prefs\.setString|sharedPreferences\.setString|GetStorage\(\)\.write|\bstorage\.write|MMKV[^;\n]{0,40}\.(?:set|encode)|Preferences\.set|@AppStorage|dataStore\.edit|edit\(\)\s*\.putString)\s*\(?[^;\n]{0,120}?\b(?:token|jwt|session|password|refresh|secret|api[_-]?key)\b")
 _SECURE_STORAGE = re.compile(r"(?i)expo-secure-store|SecureStore\.|flutter_secure_storage|EncryptedSharedPreferences|react-native-keychain|Keychain\.|SecItemAdd|KeychainAccess|react-native-encrypted-storage|EncryptedStorage")
 _ROOT_CHECK = re.compile(r"(?i)jail-?monkey|RootBeer|isJailBroken|isRooted|flutter_jailbreak_detection|freerasp|safe_device|detectJailbreak")
 
@@ -39,6 +42,8 @@ class SourceScan:
         self.flag_secure_seen = False
         self.root_check_seen = False
         self.sensitive_screen_files = []
+        self.privacy_state = privacy_mod.PrivacyState()
+        self.data_declarations = []
 
     def _sample(self, text):
         if self.sample_size < 2 * 1024 * 1024:
@@ -53,6 +58,8 @@ class SourceScan:
         do_backend = "backend" in checks
         do_production = "production" in checks
         do_device = "device" in checks
+        do_crypto = "crypto" in checks
+        rule_checks = {c for c in ("network", "crypto", "device") if c in checks}
         for full, rel in walker.files():
             self.stats["files"] += 1
             ext = os.path.splitext(rel)[1].lower()
@@ -89,7 +96,12 @@ class SourceScan:
                     backend_mod.scan_rtdb_rules(text, rel, self.backend_state)
                 elif backend_mod.is_server_file(rel, ext):
                     backend_mod.scan_server_code(text, rel, self.backend_state)
+            if rule_checks:
+                self.findings.extend(static_rules.scan_text(text, rel, ext, rule_checks))
+            if do_device and (ext in CODE_EXT or ext == ".xml"):
+                self.findings.extend(static_rules.scan_inputs(text, rel, ext))
             if do_production:
+                self.privacy_state.observe(rel, text, base)
                 production_mod.scan_general(text, rel, ext, self.production_state)
                 if base in ("build.gradle", "build.gradle.kts"):
                     production_mod.scan_gradle(text, rel, self.production_state)
@@ -122,6 +134,12 @@ class SourceScan:
                 self.not_tested.append(NotTested("backend-api", "no-source", "no server code found under api/, server/, backend/ or functions/"))
         if do_production:
             self.findings.extend(self.production_state.finish(self.framework, self.stores))
+            deps = dependencies(self.root)
+            self.findings.extend(privacy_mod.finish(self.privacy_state, deps, self.stores, self.framework))
+            self.data_declarations = privacy_mod.data_declarations(deps)
+            vulns, nt = privacy_mod.dependency_vulns(self.root, self.privacy_state.lockfiles)
+            self.findings.extend(vulns)
+            self.not_tested.extend(nt)
         if do_device:
             self._device_static()
         if do_network:

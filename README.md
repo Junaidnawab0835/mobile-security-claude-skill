@@ -32,11 +32,13 @@ mobsec looks at three things and gives one report:
 
 | Source | What is checked |
 |---|---|
-| Source code and git history | API keys and secrets (26 detectors), passwords and personal data in log calls, plain HTTP, WebView bridges, deep links, database rules, API routes without login, purchase flags trusted from the app, store readiness |
+| Source code and git history | API keys and secrets (26 detectors), passwords and personal data in log calls, plain HTTP, certificate checks switched off, old TLS, WebView bridges and URLs, deep links, mutable PendingIntents, broad FileProviders, broken encryption and hardcoded crypto keys, unmasked password fields, keyboard cache, clipboard, external storage, database rules, API routes without login, purchase flags trusted from the app, store readiness (privacy manifest, tracking prompt, known-vulnerable dependencies) |
 | The built app (APK, AAB, IPA) | Debug flags, debug signing, readable code, source maps, bundled secrets and config files, Hermes and Flutter build modes, transport security, provisioning profile |
 | A connected Android phone | Debuggable flag, readable private files, backup exposure, exported screens and services, tokens in storage, screenshot protection, live log leaks confirmed with canary values |
 
-Each finding carries proof, a risk in plain words, a fix for your framework and a retest command. Findings seen directly are marked Confirmed; findings read from code are marked Likely. Checks are informed by the OWASP Mobile Application Security Verification Standard (MASVS) control groups.
+Each finding carries proof, a risk in plain words, a fix for your framework and a retest command. Findings seen directly are marked Confirmed; findings read from code are marked Likely.
+
+Every finding is tagged with the matching OWASP Mobile Application Security Testing Guide (MASTG) test and Mobile Application Security Weakness (MASWE) ids, and backend findings with the OWASP API Security Top 10 item. Each report states how many of the 294 MASTG tests the run covered, and lists the tests that need a device or a human tester for your app type.
 
 Supported frameworks: Expo, React Native, Flutter, Capacitor, native Android and iOS. Supported backends: Supabase, Firebase, and your own Express or Next.js API.
 
@@ -75,6 +77,8 @@ Before you upload to a store, run the strict gate on the exact file you will upl
 
 `release` says PASS only when every required check ran and found nothing critical or high. If a required check could not run, the result is INCOMPLETE, never PASS.
 
+The report also includes a starting table for the Google Play Data safety form and the App Store privacy labels, built from the SDKs in your app.
+
 Every run writes three files to `.mobsec/` in your project: a Markdown report, a JSON report with stable finding ids, and a formatted PDF you can open or share (`latest.pdf` is always the newest). `.mobsec/` is added to your `.gitignore` automatically.
 
 The scanner also runs on its own, for CI:
@@ -95,6 +99,7 @@ Exit code 0 is PASS, 1 is FAIL, 2 is INCOMPLETE, 3 is an error.
 | `/mobsec:reverse <build>` | What a stranger sees when they unpack your app: debug flags, debug signing, readable code, source maps, bundled secrets, paid-content checks done in the app. |
 | `/mobsec:logs` | Passwords, tokens, codes, card numbers and personal data in log calls and analytics. With a phone connected, records logs while you use the app. |
 | `/mobsec:network [build]` | Plain HTTP, trust of user certificates, WebView bridges, deep links, direct calls to AI providers from the app. |
+| `/mobsec:crypto` | Broken encryption: DES and RC4, ECB mode, keys and IVs written in the code, MD5 on passwords, predictable random tokens. |
 | `/mobsec:backend` | Supabase tables without row-level security, open Firebase rules, API routes without login, paid status trusted from the app. |
 | `/mobsec:device [package]` | With an Android phone or emulator: debuggable, readable private files, backup exposure, exported screens, tokens in storage, screenshot protection, live log leaks. |
 | `/mobsec:release <build>` | Strict pre-publish gate: all required checks plus production readiness (privacy policy, account deletion, target SDK, permission strings, crash reporting). |
@@ -182,3 +187,5 @@ This builds a deliberately insecure sample app and a clean one (source trees plu
 ## Licence
 
 MIT. See `LICENSE`.
+
+OWASP MASTG and MASWE ids and titles in `rules/standards.json` come from the OWASP Mobile Application Security project (github.com/OWASP/mastg, github.com/OWASP/maswe), licensed CC BY-SA 4.0.

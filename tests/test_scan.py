@@ -107,6 +107,34 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("mobsec security report", text)
         self.assertTrue(os.path.exists(os.path.join(OUT, "insecure", ".mobsec", "latest.pdf")))
 
+    def test_clean_has_no_tier1_findings(self):
+        code, report, raw = run_scan(os.path.join(OUT, "clean"))
+        new_rules = {r for r, _ in self.planted["source"] if r.split(".")[0] in ("crypto",) or r.split(".", 1)[1] in (
+            "tls-trust-all", "tls-old", "ats-weak-tls", "ats-insecure-exception", "pendingintent-mutable", "implicit-intent-sensitive",
+            "fileprovider-broad", "safebrowsing-off", "webview-untrusted-url", "external-storage", "password-unmasked", "keyboard-cache",
+            "clipboard-sensitive", "privacy-manifest-missing", "att-missing")}
+        bad = ["%s @ %s" % (f["check"] + "." + f["rule"], f["where"]) for f in report["findings"] if f["check"] + "." + f["rule"] in new_rules]
+        self.assertFalse(bad, "clean fixture triggered pattern rules:\n  " + "\n  ".join(bad))
+
+    def test_findings_carry_owasp_ids(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"))
+        f = next(f for f in report["findings"] if f["rule"] == "tls-trust-all")
+        self.assertIn("MASTG-TEST-0282", f["standards"]["mastg"])
+        self.assertIn("MASWE-0027", f["standards"]["maswe"])
+        self.assertGreater(report["coverage"]["covered"], 40)
+        self.assertEqual(report["coverage"]["total"], 294)
+        self.assertTrue(report["data_declarations"])
+        self.assertIn("OWASP:", open(os.path.join(OUT, "insecure", ".mobsec", "latest.md")).read())
+
+    def test_parse_osv(self):
+        from mobsec.privacy import parse_osv
+        data = {"results": [{"source": {"path": "pubspec.lock"}, "packages": [{"package": {"name": "http", "version": "0.12.0", "ecosystem": "Pub"},
+                 "vulnerabilities": [{"id": "GHSA-xxxx", "database_specific": {"severity": "HIGH"}, "affected": [{"ranges": [{"events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]}]}]}]}]}
+        fs = parse_osv(data)
+        self.assertEqual(len(fs), 1)
+        self.assertEqual(fs[0].severity, "high")
+        self.assertIn("0.13.3", fs[0].fix)
+
     def test_release_without_build_is_incomplete(self):
         code, report, raw = run_scan(os.path.join(OUT, "clean"), command="release")
         self.assertEqual(report["result"], "INCOMPLETE")
@@ -131,7 +159,9 @@ class FixtureTests(unittest.TestCase):
 
     def test_masker_hides_values(self):
         from mobsec.model import safe_text
-        for value in self.keys.values():
+        for name, value in self.keys.items():
+            if name == "crypto_key":
+                continue  # a bare random string; protected by the rule never printing its match, tested in the reports
             out = safe_text("prefix %s suffix user@example.com" % value)
             self.assertNotIn(value, out)
             self.assertNotIn("user@example.com", out)

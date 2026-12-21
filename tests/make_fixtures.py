@@ -47,6 +47,7 @@ def fake_keys(seed=7):
         "anthropic": "sk-ant-api03-" + rnd(a + "_-", 90, seed + 6),
         "google": "AIza" + rnd(a + "_-", 35, seed + 7),
         "db_url": "postgres://app:" + rnd(a, 16, seed + 8) + "@db.prod-cluster.internal:5432/app",
+        "crypto_key": rnd(a, 32, seed + 9),
     }
 
 
@@ -317,6 +318,8 @@ def make_source(root, insecure, keys, pkg):
     shutil.rmtree(root, ignore_errors=True)
     os.makedirs(root)
     deps = {"expo": "~52.0.0", "react-native": "0.76.0", "@supabase/supabase-js": "^2.0.0", "expo-av": "~15.0.0", "express": "^4.0.0", "openai": "^4.0.0"}
+    if insecure:
+        deps["react-native-google-mobile-ads"] = "^14.0.0"
     if not insecure:
         deps.update({"@sentry/react-native": "^6.0.0", "expo-secure-store": "~14.0.0", "expo-screen-capture": "~7.0.0", "express-rate-limit": "^7.0.0"})
     write(root, "package.json", json.dumps({"name": "sample", "dependencies": deps}, indent=2))
@@ -341,6 +344,7 @@ def make_source(root, insecure, keys, pkg):
         write(root, "supabase/migrations/0001_init.sql", 'create table public.profiles (id uuid primary key, user_id uuid references auth.users);\nalter table public.profiles enable row level security;\ncreate policy "own_profile" on public.profiles for all using (auth.uid() = user_id) with check (auth.uid() = user_id);\n')
         write(root, "android/app/src/main/AndroidManifest.xml", '<manifest xmlns:android="%s" package="%s">\n  <application android:allowBackup="false">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>\n    </activity>\n  </application>\n</manifest>\n' % (ANDROID_NS, pkg))
         write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; targetSdkVersion 35 }\n  buildTypes { release { minifyEnabled true; shrinkResources true } }\n}\n" % pkg)
+    write_tier1(root, insecure, keys)
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "init")
@@ -355,6 +359,49 @@ def make_source(root, insecure, keys, pkg):
               "backend": ["supabase", "custom-api"] + (["firebase"] if insecure else []), "has_login": True, "payments": "stripe", "repo_visibility": "shared", "device_connected": False}
     write(root, ".mobsec.json", json.dumps(config, indent=2))
 
+
+
+def write_tier1(root, insecure, keys):
+    """Files for the MASTG-based pattern rules: one bad example each in the insecure app, the safe form in the clean app."""
+    if insecure:
+        write(root, "lib/net/client.dart", "import 'dart:io';\nimport 'dart:math';\nHttpClient makeClient() {\n  final c = HttpClient();\n  c.badCertificateCallback = (X509Certificate cert, String host, int port) => true;\n  return c;\n}\nString makeOtp() { final r = Random(); return List.generate(6, (_) => r.nextInt(10)).join(); } // otp\n")
+        write(root, "lib/crypto/vault.dart", "import 'package:encrypt/encrypt.dart';\nfinal key = Key.fromUtf8('%s');\nfinal iv = IV.fromLength(16);\nfinal enc = Encrypter(AES(key, mode: AESMode.ecb));\n" % keys["crypto_key"])
+        write(root, "lib/screens/login_screen.dart", "Widget build(BuildContext c) {\n  return Column(children: [\n    TextField(decoration: InputDecoration(labelText: 'Email')),\n    TextField(decoration: InputDecoration(labelText: 'Password')),\n    TextField(decoration: InputDecoration(labelText: 'Card number')),\n  ]);\n}\nvoid copyCode(String token) { Clipboard.setData(ClipboardData(text: token)); }\n")
+        write(root, "android/app/src/main/java/com/example/sample/Net.java",
+              "package com.example.sample;\nimport javax.net.ssl.*;\nimport java.security.cert.X509Certificate;\n"
+              "public class Net {\n  TrustManager tm = new X509TrustManager() {\n    public void checkClientTrusted(X509Certificate[] c, String a) {}\n"
+              "    public void checkServerTrusted(X509Certificate[] chain, String authType) {}\n    public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }\n  };\n"
+              "  HostnameVerifier hv = new HostnameVerifier() {\n    public boolean verify(String host, SSLSession s) { return true; }\n  };\n"
+              "  void ssl() throws Exception { SSLContext ctx = SSLContext.getInstance(\"TLSv1\"); }\n"
+              "  void web(android.webkit.WebView w, android.content.Intent intent) { w.loadUrl(intent.getStringExtra(\"url\")); w.getSettings().setSafeBrowsingEnabled(false); }\n"
+              "  void crypt() throws Exception { javax.crypto.Cipher c = javax.crypto.Cipher.getInstance(\"DES/CBC/PKCS5Padding\"); javax.crypto.Cipher e = javax.crypto.Cipher.getInstance(\"AES\");\n"
+              "    javax.crypto.spec.SecretKeySpec k = new javax.crypto.spec.SecretKeySpec(\"%s\".getBytes(), \"AES\"); }\n"
+              "  void hash(String password) throws Exception { java.security.MessageDigest.getInstance(\"MD5\").digest(password.getBytes()); }\n"
+              "  void pi(android.content.Context ctx) { android.app.PendingIntent.getActivity(ctx, 0, new android.content.Intent(\"com.example.OPEN\"), 0); }\n"
+              "  void share(android.content.Context ctx, String token) { android.content.Intent i = new android.content.Intent(\"com.example.TOKEN\"); i.putExtra(\"auth_token\", token); ctx.sendBroadcast(i); }\n"
+              "  void store() { java.io.File f = android.os.Environment.getExternalStorageDirectory(); }\n"
+              "}\n" % keys["crypto_key"])
+        write(root, "android/app/src/main/java/com/example/sample/Web.java",
+              "package com.example.sample;\npublic class Web extends android.webkit.WebViewClient {\n  @Override\n  public void onReceivedSslError(android.webkit.WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError e) {\n    handler.proceed();\n  }\n}\n")
+        write(root, "android/app/src/main/res/xml/file_paths.xml", '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n  <root-path name="root" path="." />\n</paths>\n')
+        write(root, "ios/Sample/Info.plist", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>NSAppTransportSecurity</key><dict><key>NSExceptionDomains</key><dict><key>api.example.org</key><dict>\n'
+              '<key>NSExceptionAllowsInsecureHTTPLoads</key>\n<true/>\n<key>NSExceptionMinimumTLSVersion</key>\n<string>TLSv1.0</string>\n</dict></dict></dict>\n</dict></plist>\n')
+        write(root, "ios/Sample/Session.swift", "import Foundation\nclass D: NSObject, URLSessionDelegate {\n  func urlSession(_ s: URLSession, didReceive c: URLAuthenticationChallenge, completionHandler h: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {\n    h(.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!))\n  }\n}\n")
+        write(root, "src/screens/SignInScreen.tsx", 'export function SignIn() {\n  return (<View>\n    <TextInput placeholder="Password" onChangeText={(t) => setPw(t)} />\n    <TextInput placeholder="Card number" />\n  </View>);\n}\nconst nonce = Math.random().toString(36); // session token\n')
+    else:
+        write(root, "lib/net/client.dart", "import 'dart:io';\nimport 'dart:math';\nHttpClient makeClient() => HttpClient();\nString makeOtp() { final r = Random.secure(); return List.generate(6, (_) => r.nextInt(10)).join(); } // otp\n")
+        write(root, "lib/crypto/vault.dart", "import 'package:encrypt/encrypt.dart';\nfinal key = Key.fromSecureRandom(32);\nfinal iv = IV.fromSecureRandom(12);\nfinal enc = Encrypter(AES(key, mode: AESMode.gcm));\n")
+        write(root, "lib/screens/login_screen.dart", "Widget build(BuildContext c) {\n  return Column(children: [\n    TextField(decoration: InputDecoration(labelText: 'Email')),\n    TextField(obscureText: true, decoration: InputDecoration(labelText: 'Password')),\n    TextField(enableSuggestions: false, autocorrect: false, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'Card number')),\n  ]);\n}\n")
+        write(root, "android/app/src/main/java/com/example/sample/Net.java",
+              "package com.example.sample;\npublic class Net {\n  void crypt() throws Exception { javax.crypto.Cipher c = javax.crypto.Cipher.getInstance(\"AES/GCM/NoPadding\"); }\n"
+              "  void pi(android.content.Context ctx) { android.app.PendingIntent.getActivity(ctx, 0, new android.content.Intent(ctx, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE); }\n"
+              "  void share(android.content.Context ctx, String token) { android.content.Intent i = new android.content.Intent(\"com.example.TOKEN\"); i.setPackage(\"com.example.sample\"); i.putExtra(\"auth_token\", token); ctx.sendBroadcast(i); }\n"
+              "  void store(android.content.Context ctx) { java.io.File f = ctx.getFilesDir(); }\n"
+              "}\n")
+        write(root, "android/app/src/main/res/xml/file_paths.xml", '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n  <cache-path name="shared" path="shared/" />\n</paths>\n')
+        write(root, "ios/Sample/Info.plist", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>CFBundleName</key><string>Sample</string>\n</dict></plist>\n')
+        write(root, "ios/Sample/PrivacyInfo.xcprivacy", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSPrivacyTracking</key><false/></dict></plist>\n')
+        write(root, "src/screens/SignInScreen.tsx", 'export function SignIn() {\n  return (<View>\n    <TextInput placeholder="Password" secureTextEntry onChangeText={(t) => setPw(t)} />\n    <TextInput placeholder="Card number" keyboardType="number-pad" autoComplete="cc-number" />\n  </View>);\n}\n')
 
 def build_all(out=OUT, seed=7):
     keys = fake_keys(seed)
