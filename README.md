@@ -10,6 +10,7 @@ Everything runs on your machine in plain Python 3. No key value, file content or
 - [What it does](#what-it-does)
 - [Install](#install)
 - [How to use](#how-to-use)
+- [Questions it asks about your app](#questions-it-asks-about-your-app)
 - [Skills](#skills)
 - [App-type profiles](#app-type-profiles)
 - [Example](#example)
@@ -73,7 +74,7 @@ Open your agent in the app's folder and type:
 /mobsec:audit
 ```
 
-The first time, it asks ten short questions about the app on one screen: is it yours, what kind of app, which stores, framework, backend, where the release build is, login, payments, repository visibility, test phone. Reply `ok` to accept the detected answers. They are saved in `.mobsec.json` and never asked again. Then every check that can run runs, and you get one report.
+The first time, it asks ten short questions about the app on one screen (see [Questions it asks about your app](#questions-it-asks-about-your-app)). Reply `ok` to accept the detected answers. They are saved in `.mobsec.json` and never asked again. Then every check that can run runs, and you get one report.
 
 ### Advanced usage
 
@@ -104,6 +105,25 @@ python3 scripts/scan.py --project . --command release --build app-release.aab
 ```
 
 Exit code 0 is PASS, 1 is FAIL, 2 is INCOMPLETE, 3 is an error.
+
+## Questions it asks about your app
+
+Before the first scan, `/mobsec:setup` asks ten questions on one screen, so the checks fit the app. It detects what it can first and puts its guess in brackets, so most people only reply `ok`. The answers are saved in `.mobsec.json` and every other skill reads them from there.
+
+| # | Question | Why it is asked |
+|---|---|---|
+| 1 | Is this your app, or has the owner asked you in writing to test it? | mobsec only tests apps you own or may test. "No" stops every command. There is no guess for this one. |
+| 2 | What kind of app is it? (video, payments, health, social, AI, kids, generic) | Adds the checks that matter for that type, for example screenshot blocking for video and biometric locks for payments. |
+| 3 | Which stores will you publish on? (Android, iOS) | Decides which build checks the release gate requires. |
+| 4 | Which framework? (Expo, React Native, Flutter, Capacitor, native) | Picks how the build is unpacked and which fixes are shown. |
+| 5 | Which backend? (Supabase, Firebase, your own API, none) | Turns on the database rules and API route checks. |
+| 6 | Where is the release build? | Build checks need the exact file you will upload. Leave empty for source-only checks. |
+| 7 | Does the app have login, and a test account for scanning? | The live log test types made-up values into a test account, never a real one. |
+| 8 | Does it take payments or subscriptions? Which provider? | Turns on the check that paid status is verified on the server. |
+| 9 | Is the git repository public or shared? | A key in git history is high when others can see it, medium when they cannot. |
+| 10 | Is a test phone or emulator connected with the release build? | Phone checks run only when one is connected. |
+
+To change one answer later, pass it directly, for example `/mobsec:setup profiles=payments repo_visibility=public`.
 
 ## Skills
 
