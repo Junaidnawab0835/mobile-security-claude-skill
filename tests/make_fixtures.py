@@ -248,6 +248,72 @@ def js_bundle(insecure, keys):
     return HERMES_MAGIC + b"\x00" * 120 + b"https://api.example.com\x00" + keys["stripe_pub"].encode() + b"\x00" + b"Welcome back\x00" * 4
 
 
+# ----------------------------------------------------------------------------- native binaries and certificates
+def _der(tag, body):
+    n = len(body)
+    if n < 0x80:
+        ln = bytes([n])
+    elif n < 0x100:
+        ln = b"\x81" + bytes([n])
+    else:
+        ln = b"\x82" + struct.pack(">H", n)
+    return bytes([tag]) + ln + body
+
+
+def rsa_cert(bits, name):
+    """A DER fragment with a name and an RSA SubjectPublicKeyInfo of the given size."""
+    modulus = b"\xc3" + b"\x11" * (bits // 8 - 1)
+    rsa_key = _der(0x30, _der(0x02, b"\x00" + modulus) + _der(0x02, b"\x01\x00\x01"))
+    spki = _der(0x30, _der(0x30, bytes.fromhex("06092a864886f70d010101") + b"\x05\x00") + _der(0x03, b"\x00" + rsa_key))
+    return _der(0x30, _der(0x13, name.encode()) + spki)
+
+
+def add_v2_block(path, payload):
+    """Insert an APK Signing Block with a v2 entry before the central directory."""
+    raw = open(path, "rb").read()
+    eocd = raw.rfind(b"PK\x05\x06")
+    cd_off = struct.unpack_from("<I", raw, eocd + 16)[0]
+    value = struct.pack("<I", 0x7109871a) + payload
+    pairs = struct.pack("<Q", len(value)) + value
+    size = len(pairs) + 8 + 16
+    block = struct.pack("<Q", size) + pairs + struct.pack("<Q", size) + b"APK Sig Block 42"
+    out = raw[:cd_off] + block + raw[cd_off:eocd] + raw[eocd:eocd + 16] + struct.pack("<I", cd_off + len(block)) + raw[eocd + 20:]
+    open(path, "wb").write(out)
+
+
+def make_elf(debug=False, textrel=False, c_code=True, stack_chk=True, symtab=False):
+    names = [b"", b".shstrtab", b".dynstr", b".dynamic"] + ([b".debug_info"] if debug else []) + ([b".symtab"] if symtab else [])
+    shstr = b"\x00".join(names) + b"\x00"
+    name_off = {}
+    pos = 0
+    for n in names:
+        name_off[n] = pos
+        pos += len(n) + 1
+    dynstr = b"\x00libc.so\x00" + (b"memcpy\x00strlen\x00" if c_code else b"") + (b"__stack_chk_fail\x00" if stack_chk else b"")
+    dynamic = (struct.pack("<qQ", 0x16, 0) if textrel else b"") + struct.pack("<qQ", 0, 0)
+    debug_blob = b"\x00" * 32 if debug else b""
+    symtab_blob = b"\x00" * 48 if symtab else b""
+    body = shstr + dynstr + dynamic + debug_blob + symtab_blob
+    data_off = 64
+    offs = {}
+    cur = data_off
+    for key, blob in ((b".shstrtab", shstr), (b".dynstr", dynstr), (b".dynamic", dynamic), (b".debug_info", debug_blob), (b".symtab", symtab_blob)):
+        offs[key] = (cur, len(blob))
+        cur += len(blob)
+    shoff = data_off + len(body)
+    shoff += (-shoff) % 8
+    types = {b".shstrtab": 3, b".dynstr": 3, b".dynamic": 6, b".debug_info": 1, b".symtab": 2}
+    sh = struct.pack("<IIQQQQIIQQ", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    for n in names[1:]:
+        o, ln = offs[n]
+        sh += struct.pack("<IIQQQQIIQQ", name_off[n], types[n], 0, 0, o, ln, 0, 0, 1, 0)
+    ident = b"\x7fELF\x02\x01\x01" + b"\x00" * 9
+    header = struct.pack("<16sHHIQQQIHHHHHH", ident, 3, 0xb7, 1, 0, 0, shoff, 0, 64, 0, 0, 64, len(names), 1)
+    blob = header + body
+    blob += b"\x00" * (shoff - len(blob))
+    return blob + sh
+
+
 def make_apk(path, pkg, insecure, keys):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("AndroidManifest.xml", axml_manifest(pkg, insecure))
@@ -257,11 +323,15 @@ def make_apk(path, pkg, insecure, keys):
             z.writestr("resources.arsc", b"\x02\x00\x0c\x00" + b"\x00" * 60 + ("google_api_key\x00" + keys["google"]).encode("utf-16-le"))
             z.writestr("assets/index.android.bundle.map", json.dumps({"version": 3, "sources": ["src/App.tsx"], "mappings": "AAAA"}))
             z.writestr("assets/.env", "STRIPE_SECRET_KEY=%s\nDATABASE_URL=%s\n" % (keys["stripe_secret"], keys["db_url"]))
-            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x0dAndroid Debug" + b"\x00" * 40)
+            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x0dAndroid Debug" + b"\x00" * 40 + rsa_cert(1024, "Android Debug"))
+            z.writestr("lib/arm64-v8a/libnative.so", make_elf(debug=True, textrel=True, c_code=True, stack_chk=False))
         else:
             z.writestr("resources.arsc", b"\x02\x00\x0c\x00" + b"\x00" * 64)
-            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x10Example Upload Key" + b"\x00" * 40)
+            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x10Example Upload Key" + b"\x00" * 40 + rsa_cert(3072, "Example Upload Key"))
+            z.writestr("lib/arm64-v8a/libnative.so", make_elf(debug=False, textrel=False, c_code=True, stack_chk=True))
         z.writestr("res/values/strings.xml", b"<resources/>")
+    if not insecure:
+        add_v2_block(path, rsa_cert(3072, "Example Upload Key"))
 
 
 def make_aab(path, pkg, insecure, keys):
@@ -272,12 +342,28 @@ def make_aab(path, pkg, insecure, keys):
         z.writestr("base/assets/index.android.bundle", js_bundle(insecure, keys))
         if insecure:
             z.writestr("base/assets/config.json", json.dumps({"anthropicKey": keys["anthropic"], "api": "http://staging.example.dev"}))
+            z.writestr("base/lib/arm64-v8a/libnative.so", make_elf(debug=True, textrel=False, c_code=True, stack_chk=True))
+        else:
+            z.writestr("base/lib/arm64-v8a/libnative.so", make_elf(debug=False, textrel=False, c_code=True, stack_chk=True))
 
 
-def make_macho(strings, encrypted=False):
-    cmds = struct.pack("<IIIIII", 0x2C, 24, 0x4000, 0x8000, 1 if encrypted else 0, 0)
-    header = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 1, len(cmds), 0, 0)
-    return header + cmds + b"\x00" * 64 + b"\x00".join(s.encode() for s in strings) + b"\x00" * 64
+def make_macho(strings, encrypted=False, pie=True, imports=(), stabs=0):
+    enc = struct.pack("<IIIIII", 0x2C, 24, 0x4000, 0x8000, 1 if encrypted else 0, 0)
+    header_len = 32 + len(enc) + 24
+    payload = b"\x00" * 64 + b"\x00".join(s.encode() for s in strings) + b"\x00" * 64
+    strtab = b"\x00"
+    syms = b""
+    for name in imports:
+        syms += struct.pack("<IBBHQ", len(strtab), 0x01, 0, 0, 0)
+        strtab += name.encode() + b"\x00"
+    for i in range(stabs):
+        syms += struct.pack("<IBBHQ", 0, 0x24, 1, 0, 0)
+    symoff = header_len + len(payload)
+    stroff = symoff + len(syms)
+    symtab = struct.pack("<IIIIII", 0x2, 24, symoff, len(imports) + stabs, stroff, len(strtab))
+    cmds = enc + symtab
+    header = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 2, len(cmds), 0x200000 if pie else 0, 0)
+    return header + cmds + payload + syms + strtab
 
 
 def make_ipa(path, bundle_id, insecure, keys):
@@ -295,7 +381,10 @@ def make_ipa(path, bundle_id, insecure, keys):
         app = "Payload/Sample.app/"
         z.writestr(app + "Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
         z.writestr(app + "embedded.mobileprovision", b"\x30\x82\x10\x00" + b"\x00" * 32 + prov_xml + b"\x00" * 32)
-        z.writestr(app + "Sample", make_macho(["https://api.example.com", keys["openai"] if insecure else "Welcome", "isPremium" if insecure else "Home"]))
+        if insecure:
+            z.writestr(app + "Sample", make_macho(["https://api.example.com", keys["openai"], "isPremium"], pie=False, imports=["_objc_msgSend"], stabs=60))
+        else:
+            z.writestr(app + "Sample", make_macho(["https://api.example.com", "Welcome", "Home"], pie=True, imports=["_objc_msgSend", "_objc_release", "___stack_chk_guard"]))
         z.writestr(app + "main.jsbundle", js_bundle(insecure, keys))
         if insecure:
             z.writestr(app + "GoogleService-Info.plist", plistlib.dumps({"API_KEY": keys["google"], "PROJECT_ID": "sample"}, fmt=plistlib.FMT_XML))
@@ -320,6 +409,8 @@ def make_source(root, insecure, keys, pkg):
     deps = {"expo": "~52.0.0", "react-native": "0.76.0", "@supabase/supabase-js": "^2.0.0", "expo-av": "~15.0.0", "express": "^4.0.0", "openai": "^4.0.0"}
     if insecure:
         deps["react-native-google-mobile-ads"] = "^14.0.0"
+    else:
+        deps["freerasp-react-native"] = "^4.0.0"
     if not insecure:
         deps.update({"@sentry/react-native": "^6.0.0", "expo-secure-store": "~14.0.0", "expo-screen-capture": "~7.0.0", "express-rate-limit": "^7.0.0"})
     write(root, "package.json", json.dumps({"name": "sample", "dependencies": deps}, indent=2))
@@ -381,6 +472,13 @@ def write_tier1(root, insecure, keys):
               "  void share(android.content.Context ctx, String token) { android.content.Intent i = new android.content.Intent(\"com.example.TOKEN\"); i.putExtra(\"auth_token\", token); ctx.sendBroadcast(i); }\n"
               "  void store() { java.io.File f = android.os.Environment.getExternalStorageDirectory(); }\n"
               "}\n" % keys["crypto_key"])
+        write(root, "android/app/src/main/java/com/example/sample/Bio.java",
+              "package com.example.sample;\nimport androidx.biometric.BiometricPrompt;\npublic class Bio {\n"
+              "  void show(BiometricPrompt prompt, BiometricPrompt.PromptInfo info) { prompt.authenticate(info); }\n"
+              "  void key(android.security.keystore.KeyGenParameterSpec.Builder b) { b.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(false); }\n"
+              "  void info(BiometricPrompt.PromptInfo.Builder b) { b.setDeviceCredentialAllowed(true); }\n"
+              "  void strict() { android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()); }\n"
+              "}\n")
         write(root, "android/app/src/main/java/com/example/sample/Web.java",
               "package com.example.sample;\npublic class Web extends android.webkit.WebViewClient {\n  @Override\n  public void onReceivedSslError(android.webkit.WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError e) {\n    handler.proceed();\n  }\n}\n")
         write(root, "android/app/src/main/res/xml/file_paths.xml", '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n  <root-path name="root" path="." />\n</paths>\n')
@@ -399,6 +497,12 @@ def write_tier1(root, insecure, keys):
               "  void store(android.content.Context ctx) { java.io.File f = ctx.getFilesDir(); }\n"
               "}\n")
         write(root, "android/app/src/main/res/xml/file_paths.xml", '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n  <cache-path name="shared" path="shared/" />\n</paths>\n')
+        write(root, "android/app/src/main/java/com/example/sample/Bio.java",
+              "package com.example.sample;\nimport androidx.biometric.BiometricPrompt;\npublic class Bio {\n"
+              "  void show(BiometricPrompt prompt, BiometricPrompt.PromptInfo info, javax.crypto.Cipher c) { prompt.authenticate(info, new BiometricPrompt.CryptoObject(c)); }\n"
+              "  void key(android.security.keystore.KeyGenParameterSpec.Builder b) { b.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true); }\n"
+              "  void strict() { if (BuildConfig.DEBUG) { android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()); } }\n"
+              "}\n")
         write(root, "ios/Sample/Info.plist", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>CFBundleName</key><string>Sample</string>\n</dict></plist>\n')
         write(root, "ios/Sample/PrivacyInfo.xcprivacy", '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSPrivacyTracking</key><false/></dict></plist>\n')
         write(root, "src/screens/SignInScreen.tsx", 'export function SignIn() {\n  return (<View>\n    <TextInput placeholder="Password" secureTextEntry onChangeText={(t) => setPw(t)} />\n    <TextInput placeholder="Card number" keyboardType="number-pad" autoComplete="cc-number" />\n  </View>);\n}\n')

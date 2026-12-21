@@ -364,6 +364,91 @@ def signing_info(zf, raw):
     return info
 
 
+def _cert_bytes(zf, raw):
+    """DER bytes that contain the signing certificate: the v1 signature file, else the APK Signing Block."""
+    for name in zf.namelist():
+        if name.startswith("META-INF/") and name.upper().endswith((".RSA", ".DSA", ".EC")):
+            try:
+                return zf.read(name)
+            except (KeyError, zipfile.BadZipFile):
+                return b""
+    eocd = raw.rfind(b"PK\x05\x06")
+    if eocd != -1 and eocd + 20 <= len(raw):
+        cd_off = struct.unpack_from("<I", raw, eocd + 16)[0]
+        if 24 <= cd_off <= len(raw) and raw[cd_off - 16: cd_off] == b"APK Sig Block 42":
+            size = struct.unpack_from("<Q", raw, cd_off - 24)[0]
+            return raw[max(0, cd_off - size - 8): cd_off]
+    return b""
+
+
+_NO_CANARY_EXPECTED = ("libapp.so",)   # Dart AOT output: no C code, no stack protector by design
+
+
+def _resilience_android(res, zf, raw, names, lib_prefix, build_name, is_aab):
+    from .binaries import elf_info, public_key_info
+    retest = "/mobsec:resilience <build>"
+    sig = res.info.get("signing") or signing_info(zf, raw)
+    if not is_aab and sig.get("v1") and not sig.get("v2") and not sig.get("v3"):
+        res.add(Finding("resilience", "apk-v1-only", "medium", "APK is signed with the old v1 scheme only", build_name,
+                        "No APK Signature Scheme v2 or v3 block was found; only the JAR signature is present.",
+                        "Sign with apksigner (v2 and v3 are on by default) or let Android Gradle Plugin sign the release build.",
+                        sure="confirmed", risk="v1 signatures do not protect the whole file, so a modified APK can still pass verification on older Android versions.",
+                        retest=retest, path=build_name, fp_source="v1only"))
+    key = public_key_info(_cert_bytes(zf, raw))
+    if key:
+        res.info["signing_key"] = key
+        if key["type"] == "RSA" and key.get("bits") and key["bits"] < 2048:
+            res.add(Finding("resilience", "weak-signing-key", "medium", "Signing key is shorter than 2048 bits", build_name,
+                            "The %s certificate uses a %d-bit RSA key." % ("upload" if is_aab else "signing", key["bits"]),
+                            "Create a new 3072- or 4096-bit key. For Play, request an upload key reset; for an APK outside Play, plan a key rotation with APK Signature Scheme v3.",
+                            sure="confirmed", risk="Short RSA keys can be broken, which would let someone sign updates as you.",
+                            retest=retest, path=build_name, fp_source="keysize"))
+    debug_libs, symtab_libs, textrel_libs, nocanary_libs = [], [], [], []
+    seen = set()
+    for n in names:
+        if not (n.startswith(lib_prefix) and n.endswith(".so")):
+            continue
+        base = n.rsplit("/", 1)[-1]
+        if base in seen:
+            continue
+        info = zf.getinfo(n)
+        if info.file_size > 300 * 1024 * 1024:
+            continue
+        seen.add(base)
+        ei = elf_info(zf.read(n))
+        if not ei:
+            continue
+        if ei["debug_info"]:
+            debug_libs.append(base)
+        elif ei["symtab"]:
+            symtab_libs.append(base)
+        if ei["textrel"]:
+            textrel_libs.append(base)
+        if ei["c_code"] and not ei["stack_chk"] and base not in _NO_CANARY_EXPECTED:
+            nocanary_libs.append(base)
+    res.info["native_libs"] = sorted(seen)
+    if debug_libs or symtab_libs:
+        libs = debug_libs + symtab_libs
+        res.add(Finding("resilience", "native-debug-symbols", "medium" if debug_libs else "low",
+                        "Native libraries ship with %s" % ("debug information" if debug_libs else "symbol names"), build_name,
+                        "%s: %s." % ("DWARF debug sections" if debug_libs else "A .symtab section", ", ".join(libs[:6]) + (" and %d more" % (len(libs) - 6) if len(libs) > 6 else "")),
+                        "Strip native libraries in release (Android Gradle Plugin does this unless keepDebugSymbols or doNotStrip is set; for Flutter build with --split-debug-info). Upload symbols to your crash tool instead.",
+                        sure="confirmed", risk="Function names and source details make the native code much easier to read and patch.",
+                        retest=retest, path=build_name, fp_source="nativesyms|%s" % ",".join(sorted(libs))))
+    if textrel_libs:
+        res.add(Finding("resilience", "native-no-pie", "medium", "Native code is not position independent", build_name,
+                        "Text relocations in: %s." % ", ".join(textrel_libs[:6]),
+                        "Rebuild the library with -fPIC (the NDK default). If it is a third-party library, update it.",
+                        sure="confirmed", risk="Code that is not position independent weakens address randomisation and is rejected by modern Android versions.",
+                        retest=retest, path=build_name, fp_source="textrel|%s" % ",".join(sorted(textrel_libs))))
+    if nocanary_libs:
+        res.add(Finding("resilience", "native-no-canary", "low", "Native C code built without stack protection", build_name,
+                        "These libraries use C string or memory functions but do not import __stack_chk_fail: %s." % ", ".join(nocanary_libs[:6]),
+                        "Build with -fstack-protector-strong (the NDK default). For third-party libraries, update them or ask the vendor.",
+                        sure="likely", risk="A memory bug in that code is easier to turn into an exploit.",
+                        retest=retest, path=build_name, fp_source="canary|%s" % ",".join(sorted(nocanary_libs))))
+
+
 # ---------------------------------------------------------------------------
 # Scan
 # ---------------------------------------------------------------------------
@@ -666,5 +751,6 @@ def scan_android_build(path, project_package=None):
                         "%d strings such as isPremium or isAdmin appear in the compiled app." % len(res.strings_sample),
                         "Make sure the server decides access: verify the receipt or subscription on the server and return entitlements with each request. The app's flag is a display hint only.",
                         sure="likely", risk="If the flag alone unlocks features, anyone can flip it in a modified build.", retest="/mobsec:reverse <build>", path=build_name, fp_source="premium"))
+    _resilience_android(res, zf, raw, names, prefix + "lib/", build_name, is_aab)
     zf.close()
     return res

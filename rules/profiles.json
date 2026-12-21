@@ -5,11 +5,40 @@
     "video": {
       "label": "Video, music or paid content",
       "detect": {
-        "dependencies": ["expo-av", "expo-video", "react-native-video", "video_player", "better_player", "chewie", "just_audio", "com.google.android.exoplayer", "androidx.media3", "react-native-track-player"],
-        "code": ["AVPlayer", "ExoPlayer", "\\.m3u8", "hls", "dash", "widevine", "fairplay", "drm"]
+        "dependencies": [
+          "expo-av",
+          "expo-video",
+          "react-native-video",
+          "video_player",
+          "better_player",
+          "chewie",
+          "just_audio",
+          "com.google.android.exoplayer",
+          "androidx.media3",
+          "react-native-track-player"
+        ],
+        "code": [
+          "AVPlayer",
+          "ExoPlayer",
+          "\\.m3u8",
+          "hls",
+          "dash",
+          "widevine",
+          "fairplay",
+          "drm"
+        ]
       },
-      "checks": ["screen-capture-player", "signed-media-urls", "drm-present", "download-encryption"],
-      "raise": {"network.cleartext": "high", "reverse.premium-client-only": "critical"},
+      "checks": [
+        "screen-capture-player",
+        "signed-media-urls",
+        "drm-present",
+        "download-encryption"
+      ],
+      "raise": {
+        "network.cleartext": "high",
+        "reverse.premium-client-only": "critical",
+        "resilience.attestation-missing": "medium"
+      },
       "advice": [
         "Block screenshots and screen recording on the player screen: FLAG_SECURE on Android (expo-screen-capture, flutter screen-protect plugins). On iOS, detect UIScreen.isCaptured and hide the video; there is no API to block a screenshot.",
         "Serve media through signed, expiring URLs. A public bucket URL can be shared to anyone.",
@@ -21,11 +50,48 @@
     "payments": {
       "label": "Payments, banking, wallet or e-commerce",
       "detect": {
-        "dependencies": ["@stripe/stripe-react-native", "flutter_stripe", "com.stripe", "react-native-plaid-link-sdk", "plaid_flutter", "react-native-purchases", "purchases_flutter", "com.revenuecat", "@paypal", "razorpay", "braintree", "square"],
-        "code": ["balance", "wallet", "checkout", "cardNumber", "card_number", "iban", "payout"]
+        "dependencies": [
+          "@stripe/stripe-react-native",
+          "flutter_stripe",
+          "com.stripe",
+          "react-native-plaid-link-sdk",
+          "plaid_flutter",
+          "@paypal",
+          "razorpay",
+          "braintree",
+          "square"
+        ],
+        "code": [
+          "balance",
+          "wallet",
+          "checkout",
+          "cardNumber",
+          "card_number",
+          "iban",
+          "payout"
+        ]
       },
-      "checks": ["screen-capture-sensitive", "card-data-storage", "purchase-server-verification", "biometric-recheck", "pinning-present", "clipboard-sensitive"],
-      "raise": {"network.pinning-missing": "high", "backend.purchase-client-trusted": "critical", "device.plain-token-storage": "critical", "logs.card": "critical"},
+      "checks": [
+        "screen-capture-sensitive",
+        "card-data-storage",
+        "purchase-server-verification",
+        "biometric-recheck",
+        "pinning-present",
+        "clipboard-sensitive"
+      ],
+      "raise": {
+        "network.pinning-missing": "high",
+        "backend.purchase-client-trusted": "critical",
+        "device.plain-token-storage": "critical",
+        "logs.card": "critical",
+        "resilience.root-detection-missing": "medium",
+        "resilience.attestation-missing": "medium",
+        "resilience.biometric-no-crypto": "high",
+        "resilience.biometric-fallback": "medium",
+        "resilience.biometric-enrollment": "high",
+        "device.clipboard-sensitive": "high",
+        "crypto.insecure-random": "high"
+      },
       "advice": [
         "Block screen capture on balance, card and transfer screens.",
         "Never store or log card numbers. Use the provider SDK's token.",
@@ -38,11 +104,40 @@
     "health": {
       "label": "Health, fitness or medical",
       "detect": {
-        "dependencies": ["react-native-health", "health", "health_connect", "expo-health", "androidx.health.connect"],
-        "code": ["HealthKit", "HKHealthStore", "HealthConnect", "diagnosis", "medication", "heart_rate", "heartRate", "symptom"]
+        "dependencies": [
+          "react-native-health",
+          "health",
+          "health_connect",
+          "expo-health",
+          "androidx.health.connect"
+        ],
+        "code": [
+          "HealthKit",
+          "HKHealthStore",
+          "HealthConnect",
+          "diagnosis",
+          "medication",
+          "heart_rate",
+          "heartRate",
+          "symptom"
+        ]
       },
-      "checks": ["local-db-encryption", "screen-capture-sensitive", "backup-excludes-health", "analytics-no-health", "data-export-delete"],
-      "raise": {"logs.health": "critical", "device.backup-allowed": "high", "device.plain-token-storage": "high"},
+      "checks": [
+        "local-db-encryption",
+        "screen-capture-sensitive",
+        "backup-excludes-health",
+        "analytics-no-health",
+        "data-export-delete"
+      ],
+      "raise": {
+        "logs.health": "critical",
+        "device.backup-allowed": "high",
+        "device.plain-token-storage": "high",
+        "resilience.attestation-missing": "medium",
+        "resilience.biometric-no-crypto": "high",
+        "resilience.biometric-enrollment": "high",
+        "device.notification-sensitive": "high"
+      },
       "advice": [
         "Encrypt the local database (SQLCipher, EncryptedSharedPreferences, iOS Data Protection complete).",
         "Keep health data out of logs, crash reports and analytics.",
@@ -53,11 +148,42 @@
     "social": {
       "label": "Chat, social or dating",
       "detect": {
-        "dependencies": ["socket.io-client", "@supabase/realtime-js", "stream-chat", "stream-chat-react-native", "@sendbird", "react-native-gifted-chat", "firebase/firestore", "cloud_firestore", "web_socket_channel"],
-        "code": ["message", "conversation", "match", "swipe", "WebSocket", "onSnapshot", "uploadPhoto", "ImagePicker"]
+        "dependencies": [
+          "socket.io-client",
+          "@supabase/realtime-js",
+          "stream-chat",
+          "stream-chat-react-native",
+          "@sendbird",
+          "react-native-gifted-chat",
+          "firebase/firestore",
+          "cloud_firestore",
+          "web_socket_channel"
+        ],
+        "code": [
+          "conversation",
+          "swipe",
+          "WebSocket",
+          "onSnapshot",
+          "chatRoom",
+          "sendMessage",
+          "conversationId",
+          "swipeRight",
+          "matches"
+        ]
       },
-      "checks": ["media-url-expiry", "notification-preview", "location-rounding", "exif-strip", "block-report-present", "screen-capture-ephemeral"],
-      "raise": {"backend.ownership-missing": "critical", "backend.rls-missing": "critical", "logs.location": "high"},
+      "checks": [
+        "media-url-expiry",
+        "notification-preview",
+        "location-rounding",
+        "exif-strip",
+        "block-report-present",
+        "screen-capture-ephemeral"
+      ],
+      "raise": {
+        "backend.ownership-missing": "critical",
+        "backend.rls-missing": "critical",
+        "logs.location": "high"
+      },
       "advice": [
         "Media URLs should expire. Use signed URLs or Storage rules scoped to participants.",
         "Hide message previews in lock-screen notifications for private chats.",
@@ -69,11 +195,44 @@
     "ai": {
       "label": "AI chat or AI tool",
       "detect": {
-        "dependencies": ["openai", "@anthropic-ai/sdk", "@google/generative-ai", "@google/genai", "langchain", "ai", "@ai-sdk", "dart_openai", "google_generative_ai", "anthropic_sdk_dart", "mistralai", "groq-sdk", "replicate", "cohere-ai"],
-        "code": ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "chat/completions", "messages.create", "systemPrompt", "system_prompt"]
+        "dependencies": [
+          "openai",
+          "@anthropic-ai/sdk",
+          "@google/generative-ai",
+          "@google/genai",
+          "langchain",
+          "ai",
+          "@ai-sdk",
+          "dart_openai",
+          "google_generative_ai",
+          "anthropic_sdk_dart",
+          "mistralai",
+          "groq-sdk",
+          "replicate",
+          "cohere-ai"
+        ],
+        "code": [
+          "api.openai.com",
+          "api.anthropic.com",
+          "generativelanguage.googleapis.com",
+          "chat/completions",
+          "messages.create",
+          "systemPrompt",
+          "system_prompt"
+        ]
       },
-      "checks": ["ai-call-from-app", "ai-rate-limit", "system-prompt-in-app", "conversation-ownership"],
-      "raise": {"keys.openai": "critical", "keys.anthropic": "critical", "keys.google-api-key": "critical", "network.ai-direct-call": "critical"},
+      "checks": [
+        "ai-call-from-app",
+        "ai-rate-limit",
+        "system-prompt-in-app",
+        "conversation-ownership"
+      ],
+      "raise": {
+        "keys.openai": "critical",
+        "keys.anthropic": "critical",
+        "keys.google-api-key": "critical",
+        "network.ai-direct-call": "critical"
+      },
       "advice": [
         "Call the AI provider only from your server. The app sends the user's text to your endpoint with the user's login token.",
         "Add a per-user rate limit and a spend cap on the server.",
@@ -85,11 +244,28 @@
     "kids": {
       "label": "Kids or education",
       "detect": {
-        "dependencies": ["react-native-google-mobile-ads", "google_mobile_ads", "expo-ads-admob", "com.google.android.gms:play-services-ads", "react-native-fbsdk-next", "facebook_app_events"],
-        "code": ["parental", "parentGate", "age_gate", "ageGate", "classroom", "kids", "children", "COPPA"]
+        "dependencies": [],
+        "code": [
+          "parental",
+          "parentGate",
+          "age_gate",
+          "ageGate",
+          "classroom",
+          "kids",
+          "children",
+          "COPPA"
+        ]
       },
-      "checks": ["no-ad-tracking-sdks", "parental-gate", "minimal-permissions", "age-rating"],
-      "raise": {"production.permission-unused": "high", "logs.location": "high"},
+      "checks": [
+        "no-ad-tracking-sdks",
+        "parental-gate",
+        "minimal-permissions",
+        "age-rating"
+      ],
+      "raise": {
+        "production.permission-unused": "high",
+        "logs.location": "high"
+      },
       "advice": [
         "Remove advertising and tracking SDKs that collect data, or use their child-directed modes.",
         "Put a parental gate in front of purchases and external links.",
@@ -99,11 +275,34 @@
     },
     "generic": {
       "label": "Generic app",
-      "detect": {"dependencies": [], "code": []},
+      "detect": {
+        "dependencies": [],
+        "code": []
+      },
       "checks": [],
       "raise": {},
       "advice": []
     }
   },
-  "sensitive_screen_words": ["login", "signin", "sign_in", "password", "payment", "checkout", "card", "wallet", "balance", "profile", "settings", "otp", "verify", "pin", "player", "video", "record", "health", "medical"]
+  "sensitive_screen_words": [
+    "login",
+    "signin",
+    "sign_in",
+    "password",
+    "payment",
+    "checkout",
+    "card",
+    "wallet",
+    "balance",
+    "profile",
+    "settings",
+    "otp",
+    "verify",
+    "pin",
+    "player",
+    "video",
+    "record",
+    "health",
+    "medical"
+  ]
 }

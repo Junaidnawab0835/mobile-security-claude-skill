@@ -24,7 +24,7 @@ from mobsec.config import ProjectConfig, QUESTIONS  # noqa: E402
 from mobsec.detect import detect_all  # noqa: E402
 from mobsec.model import NotTested, Finding, safe_text  # noqa: E402
 
-ALL_CHECKS = ["keys", "reverse", "logs", "device", "network", "crypto", "backend", "production"]
+ALL_CHECKS = ["keys", "reverse", "logs", "device", "network", "crypto", "resilience", "backend", "production"]
 
 
 def parse_value(q, raw):
@@ -197,13 +197,15 @@ def run_scan(args, config):
                "tools": det["tools"]}
 
     # Source checks
-    source_checks = [c for c in checks if c in ("keys", "logs", "network", "crypto", "backend", "production", "device")]
+    source_checks = [c for c in checks if c in ("keys", "logs", "network", "crypto", "resilience", "backend", "production", "device")]
     if source_checks:
         ss = SourceScan(root, config, framework, backends, profiles, stores).run(source_checks)
         findings.extend(ss.findings)
         not_tested.extend(ss.not_tested)
         ran.update(source_checks)
         context["source_stats"] = ss.stats
+        if ss.resilience_summary:
+            context["resilience"] = ss.resilience_summary
         if ss.data_declarations:
             context["data_declarations"] = ss.data_declarations
         not_scanned = ss.not_scanned
@@ -221,7 +223,7 @@ def run_scan(args, config):
         ran.add("keys-history")
 
     # Builds
-    build_checks = [c for c in checks if c in ("reverse", "keys", "network", "device")]
+    build_checks = [c for c in checks if c in ("reverse", "keys", "network", "device", "resilience")]
     if build_checks:
         if not builds:
             not_tested.append(NotTested("reverse", "no-build", "pass --build or set release_build in setup; default output folders were empty" if not det["release_builds"] else "found %s; pass it with --build" % det["release_builds"][0]))

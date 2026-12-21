@@ -208,5 +208,45 @@ rule(id="notification-sensitive", rule="notification-sensitive", check="device",
      risk="Anyone holding the locked phone can read it, and so can apps with notification access.",
      fix="Call setVisibility(NotificationCompat.VISIBILITY_PRIVATE) and give a setPublicVersion with neutral text, or leave the sensitive value out of the notification.")
 
+# ------------------------------------------------------------------ resilience: StrictMode, biometrics
+rule(id="strictmode-release", rule="strictmode", check="resilience", severity="low", guard_to="skip", sure="likely", ext=JVM,
+     title="StrictMode is set outside a debug check",
+     pattern=r"StrictMode\.set(?:Thread|Vm)Policy\s*\(",
+     proof="Line {line} turns on StrictMode with no BuildConfig.DEBUG check before it.", risk="StrictMode logs details about file and network access, which helps someone studying the app, and can slow or crash release builds.",
+     fix="Wrap StrictMode setup in if (BuildConfig.DEBUG) { ... }.")
+BIO_RISK = "A yes/no answer from the biometric prompt can be flipped with a hooking tool, so the check can be skipped without a fingerprint."
+rule(id="bio-android-no-crypto", rule="biometric-no-crypto", check="resilience", severity="medium", ext=JVM,
+     title="Biometric prompt is not tied to a key",
+     pattern=r"\.authenticate\s*\(\s*\w+\s*\)", requires_file=r"BiometricPrompt", unless_file=r"CryptoObject",
+     proof="Line {line} shows the biometric prompt without a CryptoObject, so success only means the callback ran.", risk=BIO_RISK,
+     fix="Create a Keystore key with setUserAuthenticationRequired(true), pass a Cipher for it in a BiometricPrompt.CryptoObject, and use that cipher to unlock the secret. Then the secret is only available after a real fingerprint.")
+rule(id="bio-flutter", rule="biometric-no-crypto", check="resilience", severity="low", ext=[".dart"],
+     title="Biometric check is a yes/no answer",
+     pattern=r"\.authenticate\s*\(\s*localizedReason", requires_file=r"local_auth",
+     proof="Line {line} uses local_auth, which returns true or false and does not unlock a key.", risk=BIO_RISK,
+     fix="For anything that protects money or health data, keep the secret in flutter_secure_storage with biometric access control, or verify on your server after the prompt.")
+rule(id="bio-rn", rule="biometric-no-crypto", check="resilience", severity="low", ext=JS,
+     title="Biometric check is a yes/no answer",
+     pattern=r"authenticateAsync\s*\(|\.simplePrompt\s*\(|TouchID\.authenticate\s*\(",
+     proof="Line {line} shows a biometric prompt that returns success or failure and does not unlock a key.", risk=BIO_RISK,
+     fix="Store the secret with expo-secure-store requireAuthentication: true or react-native-keychain accessControl BIOMETRY_CURRENT_SET, so the secret itself is locked behind the fingerprint.")
+rule(id="bio-ios-no-keychain", rule="biometric-no-crypto", check="resilience", severity="low", ext=[".swift", ".m"],
+     title="Biometric check is a yes/no answer",
+     pattern=r"evaluatePolicy\s*\(", unless_file=r"SecAccessControlCreateWithFlags|kSecAccessControl|kSecUseAuthenticationContext",
+     proof="Line {line} calls LAContext.evaluatePolicy and nothing in the file ties the result to a Keychain item.", risk=BIO_RISK,
+     fix="Store the secret in the Keychain with SecAccessControlCreateWithFlags(.biometryCurrentSet) and read it with an LAContext; iOS then releases it only after a real Face ID or Touch ID match.")
+rule(id="bio-fallback", rule="biometric-fallback", check="resilience", severity="low", sure="confirmed", ext=CODE,
+     title="Biometric prompt falls back to the device PIN",
+     pattern=r"setDeviceCredentialAllowed\s*\(\s*true|setAllowedAuthenticators\s*\([^)]*DEVICE_CREDENTIAL|LAPolicy\.deviceOwnerAuthentication\b(?!WithBiometrics)|biometricOnly\s*:\s*false|disableDeviceFallback\s*:\s*false",
+     proof="Line {line} lets the user pass with the phone's PIN or passcode instead of a fingerprint or face.",
+     risk="Someone who has seen the PIN can approve the action. For payments that may be more than you want.",
+     fix="For sensitive actions use biometrics only (BIOMETRIC_STRONG, .deviceOwnerAuthenticationWithBiometrics, biometricOnly: true, disableDeviceFallback: true), and offer the PIN path through your own re-login instead.")
+rule(id="bio-enrollment", rule="biometric-enrollment", check="resilience", severity="medium", sure="confirmed", ext=CODE,
+     title="Key stays valid after a new fingerprint or face is added",
+     pattern=r"setInvalidatedByBiometricEnrollment\s*\(\s*false|\.biometryAny\b|kSecAccessControlBiometryAny|kSecAccessControlTouchIDAny|BIOMETRY_ANY\b",
+     proof="Line {line} keeps the key usable when someone enrols a new fingerprint or face.",
+     risk="Anyone who knows the phone's PIN can add their own fingerprint and then pass your app's biometric check.",
+     fix="Use setInvalidatedByBiometricEnrollment(true) on Android and .biometryCurrentSet on iOS (BIOMETRY_CURRENT_SET in react-native-keychain), and ask the user to log in again when the key is invalidated.")
+
 json.dump({"_note": "Generated pattern rules. Each rule's MASTG and MASWE ids are in standards.json under its check.rule name.", "rules": R}, sys.stdout, indent=1)
 sys.stdout.write("\n")

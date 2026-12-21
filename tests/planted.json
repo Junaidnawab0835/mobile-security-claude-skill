@@ -224,6 +224,30 @@
     [
       "production.att-missing",
       "project"
+    ],
+    [
+      "resilience.strictmode",
+      "Bio.java"
+    ],
+    [
+      "resilience.biometric-no-crypto",
+      "Bio.java"
+    ],
+    [
+      "resilience.biometric-enrollment",
+      "Bio.java"
+    ],
+    [
+      "resilience.biometric-fallback",
+      "Bio.java"
+    ],
+    [
+      "resilience.root-detection-missing",
+      "project"
+    ],
+    [
+      "resilience.attestation-missing",
+      "project"
     ]
   ],
   "apk": [
@@ -298,6 +322,26 @@
     [
       "device.exported-provider",
       "AndroidManifest.xml"
+    ],
+    [
+      "resilience.native-debug-symbols",
+      "insecure.apk"
+    ],
+    [
+      "resilience.native-no-pie",
+      "insecure.apk"
+    ],
+    [
+      "resilience.native-no-canary",
+      "insecure.apk"
+    ],
+    [
+      "resilience.weak-signing-key",
+      "insecure.apk"
+    ],
+    [
+      "resilience.apk-v1-only",
+      "insecure.apk"
     ]
   ],
   "aab": [
@@ -320,6 +364,10 @@
     [
       "keys.anthropic",
       "config.json"
+    ],
+    [
+      "resilience.native-debug-symbols",
+      "insecure.aab"
     ]
   ],
   "ipa": [
@@ -354,6 +402,22 @@
     [
       "keys.firebase-config",
       "GoogleService-Info.plist"
+    ],
+    [
+      "resilience.native-no-pie",
+      "Sample.app/Sample"
+    ],
+    [
+      "resilience.native-no-canary",
+      "Sample.app/Sample"
+    ],
+    [
+      "resilience.no-arc",
+      "Sample.app/Sample"
+    ],
+    [
+      "resilience.native-debug-symbols",
+      "Sample.app/Sample"
     ]
   ]
 }

@@ -185,18 +185,22 @@ def guess_profiles(root, deps, sample_text=""):
     for name, prof in rules.items():
         if name == "generic":
             continue
-        score = 0
+        dep_hits = 0
         for d in prof["detect"]["dependencies"]:
-            if d.lower() in dep_l or any(d.lower() in x for x in dep_l):
-                score += 2
+            dl = d.lower()
+            # exact package, a scope prefix (@ai-sdk/openai) or a Gradle group (com.stripe:stripe-android)
+            if any(x == dl or x.startswith(dl + "/") or x.startswith(dl + ":") for x in dep_l):
+                dep_hits += 1
+        code_hits = 0
         for word in prof["detect"]["code"]:
             try:
-                if re.search(word, sample_text, re.I):
-                    score += 1
+                if re.search(r"(?<![A-Za-z0-9_])(?:%s)(?![A-Za-z0-9_])" % word, sample_text, re.I):
+                    code_hits += 1
             except re.error:
                 continue
-        if score >= 2:
-            hits[name] = score
+        # One dependency is enough; code words alone need at least three distinct hits.
+        if dep_hits or code_hits >= 3:
+            hits[name] = dep_hits * 2 + code_hits
     return sorted(hits, key=lambda k: -hits[k])
 
 

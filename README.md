@@ -33,7 +33,7 @@ mobsec looks at three things and gives one report:
 | Source | What is checked |
 |---|---|
 | Source code and git history | API keys and secrets (26 detectors), passwords and personal data in log calls, plain HTTP, certificate checks switched off, old TLS, WebView bridges and URLs, deep links, mutable PendingIntents, broad FileProviders, broken encryption and hardcoded crypto keys, unmasked password fields, keyboard cache, clipboard, external storage, database rules, API routes without login, purchase flags trusted from the app, store readiness (privacy manifest, tracking prompt, known-vulnerable dependencies) |
-| The built app (APK, AAB, IPA) | Debug flags, debug signing, readable code, source maps, bundled secrets and config files, Hermes and Flutter build modes, transport security, provisioning profile |
+| The built app (APK, AAB, IPA) | Debug flags, debug signing, readable code, source maps, bundled secrets and config files, Hermes and Flutter build modes, transport security, provisioning profile, native library debug symbols, PIE and stack protection, ARC, v1-only signing, signing key size |
 | A connected Android phone | Debuggable flag, readable private files, backup exposure, exported screens and services, tokens in storage, screenshot protection, live log leaks confirmed with canary values |
 
 Each finding carries proof, a risk in plain words, a fix for your framework and a retest command. Findings seen directly are marked Confirmed; findings read from code are marked Likely.
@@ -100,6 +100,7 @@ Exit code 0 is PASS, 1 is FAIL, 2 is INCOMPLETE, 3 is an error.
 | `/mobsec:logs` | Passwords, tokens, codes, card numbers and personal data in log calls and analytics. With a phone connected, records logs while you use the app. |
 | `/mobsec:network [build]` | Plain HTTP, trust of user certificates, WebView bridges, deep links, direct calls to AI providers from the app. |
 | `/mobsec:crypto` | Broken encryption: DES and RC4, ECB mode, keys and IVs written in the code, MD5 on passwords, predictable random tokens. |
+| `/mobsec:resilience [build]` | How hard the app is to tamper with: root, debugger, hook and emulator detection, attestation, biometric locks that can be bypassed, native binary hardening and signing key strength. |
 | `/mobsec:backend` | Supabase tables without row-level security, open Firebase rules, API routes without login, paid status trusted from the app. |
 | `/mobsec:device [package]` | With an Android phone or emulator: debuggable, readable private files, backup exposure, exported screens, tokens in storage, screenshot protection, live log leaks. |
 | `/mobsec:release <build>` | Strict pre-publish gate: all required checks plus production readiness (privacy policy, account deletion, target SDK, permission strings, crash reporting). |

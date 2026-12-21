@@ -67,18 +67,18 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(report["do_this_first"])
 
     def test_insecure_apk(self):
-        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.apk")], checks="reverse,keys,network,device")
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.apk")], checks="reverse,keys,network,device,resilience")
         self.assert_planted(report, "apk", "insecure APK")
         self.assert_no_key_values(raw)
         self.assertEqual(report["context"].get("package"), "com.example.sample")
 
     def test_insecure_aab(self):
-        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.aab")], checks="reverse,keys,network,device")
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.aab")], checks="reverse,keys,network,device,resilience")
         self.assert_planted(report, "aab", "insecure AAB")
         self.assert_no_key_values(raw)
 
     def test_insecure_ipa(self):
-        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.ipa")], checks="reverse,keys,network,device")
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.ipa")], checks="reverse,keys,network,device,resilience")
         self.assert_planted(report, "ipa", "insecure IPA")
         self.assert_no_key_values(raw)
         self.assertEqual(report["context"].get("bundle_id"), "com.example.sample")
@@ -125,6 +125,24 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(report["coverage"]["total"], 294)
         self.assertTrue(report["data_declarations"])
         self.assertIn("OWASP:", open(os.path.join(OUT, "insecure", ".mobsec", "latest.md")).read())
+
+    def test_clean_build_has_no_resilience_findings(self):
+        code, report, raw = run_scan(os.path.join(OUT, "clean"), [os.path.join(OUT, "clean.apk"), os.path.join(OUT, "clean.aab"), os.path.join(OUT, "clean.ipa")], command="release")
+        bad = ["%s @ %s" % (f["id"], f["where"]) for f in report["findings"] if f["check"] == "resilience"]
+        self.assertFalse(bad, "clean app triggered resilience findings:\n  " + "\n  ".join(bad))
+        self.assertEqual(report["context"]["resilience"]["rasp_sdk"].lower(), "freerasp")
+
+    def test_binary_readers(self):
+        from mobsec.binaries import elf_info, macho_info, public_key_info
+        e = elf_info(make_fixtures.make_elf(debug=True, textrel=True, c_code=True, stack_chk=False))
+        self.assertTrue(e["debug_info"] and e["textrel"] and e["c_code"] and not e["stack_chk"])
+        e = elf_info(make_fixtures.make_elf())
+        self.assertFalse(e["debug_info"] or e["textrel"] or e["symtab"])
+        self.assertTrue(e["stack_chk"])
+        m = macho_info(make_fixtures.make_macho(["x"], pie=False, imports=["_objc_msgSend"], stabs=3))
+        self.assertEqual((m["pie"], m["objc"], m["arc"], m["stack_chk"], m["stabs"]), (False, True, False, False, 3))
+        self.assertEqual(public_key_info(make_fixtures.rsa_cert(1024, "x"))["bits"], 1024)
+        self.assertEqual(public_key_info(make_fixtures.rsa_cert(3072, "x"))["bits"], 3072)
 
     def test_parse_osv(self):
         from mobsec.privacy import parse_osv

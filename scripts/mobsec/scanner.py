@@ -5,6 +5,7 @@ import re
 from . import backend as backend_mod
 from . import production as production_mod
 from . import privacy as privacy_mod
+from . import resilience as resilience_mod
 from . import static_rules
 from .detect import dependencies
 from .keys import scan_text_for_keys, scan_file_name, scan_expo_extra
@@ -43,7 +44,9 @@ class SourceScan:
         self.root_check_seen = False
         self.sensitive_screen_files = []
         self.privacy_state = privacy_mod.PrivacyState()
+        self.resilience_state = resilience_mod.ResilienceState()
         self.data_declarations = []
+        self.resilience_summary = None
 
     def _sample(self, text):
         if self.sample_size < 2 * 1024 * 1024:
@@ -59,7 +62,8 @@ class SourceScan:
         do_production = "production" in checks
         do_device = "device" in checks
         do_crypto = "crypto" in checks
-        rule_checks = {c for c in ("network", "crypto", "device") if c in checks}
+        do_resilience = "resilience" in checks
+        rule_checks = {c for c in ("network", "crypto", "device", "resilience") if c in checks}
         for full, rel in walker.files():
             self.stats["files"] += 1
             ext = os.path.splitext(rel)[1].lower()
@@ -98,6 +102,8 @@ class SourceScan:
                     backend_mod.scan_server_code(text, rel, self.backend_state)
             if rule_checks:
                 self.findings.extend(static_rules.scan_text(text, rel, ext, rule_checks))
+            if do_resilience and (ext in CODE_EXT or base in ("package.json", "pubspec.yaml", "build.gradle", "build.gradle.kts", "Podfile")):
+                self.resilience_state.observe(text)
             if do_device and (ext in CODE_EXT or ext == ".xml"):
                 self.findings.extend(static_rules.scan_inputs(text, rel, ext))
             if do_production:
@@ -142,6 +148,9 @@ class SourceScan:
             self.not_tested.extend(nt)
         if do_device:
             self._device_static()
+        if do_resilience:
+            self.findings.extend(self.resilience_state.finish(self.profiles))
+            self.resilience_summary = self.resilience_state.summary()
         if do_network:
             blob = "\n".join(self.sample)
             own_api = bool(set(self.backends or []) - {"none", "revenuecat", "stripe-only"})
@@ -167,8 +176,3 @@ class SourceScan:
                                          "Android: set FLAG_SECURE on the activity or use expo-screen-capture / a Flutter screen-protect plugin. iOS: detect UIScreen.isCaptured and hide content; use DRM for paid video.",
                                          sure="likely", risk="Screen recorders and other apps with capture permission can copy what is on screen%s." % (" , which matters for paid content and payments" if sev == "high" else ""),
                                          retest="/mobsec:device", path=self.sensitive_screen_files[0], fp_source="flagsecure"))
-        if "payments" in self.profiles and not self.root_check_seen:
-            self.findings.append(Finding("device", "root-detection-missing", "low", "No root or jailbreak detection", "project",
-                                         "No detection library found. Optional for a payments app; it slows attackers, it does not stop them.",
-                                         "Consider jail-monkey, RootBeer, flutter_jailbreak_detection or freeRASP, and decide what the app does on a rooted device.",
-                                         sure="likely", risk="Low. Server-side checks matter far more.", retest="/mobsec:device", path="project", fp_source="rootdetect"))

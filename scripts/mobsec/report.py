@@ -6,13 +6,13 @@ import os
 from .model import SEVERITIES, SEV_RANK, load_rules, safe_text, worse
 
 REQUIRED = {
-    "release": ["reverse", "keys", "keys-build", "logs", "network", "crypto", "production"],
+    "release": ["reverse", "keys", "keys-build", "logs", "network", "crypto", "resilience", "production"],
     "audit": ["keys", "logs", "network", "crypto"],
 }
 CHECK_LABELS = {
     "reverse": "Reverse engineering", "keys": "Exposed keys (source)", "keys-build": "Exposed keys (built app)", "keys-history": "Exposed keys (git history)",
     "logs": "Logs (code)", "logs-live": "Logs (live, on the phone)", "device": "Device exposure", "device-live": "Device exposure (on the phone)",
-    "network": "Network and entry points", "crypto": "Cryptography", "deps": "Dependency vulnerabilities", "resilience": "Tamper and reverse-engineering resistance", "backend": "Backend", "production": "Production readiness", "source": "Source scan",
+    "network": "Network and entry points", "crypto": "Cryptography", "deps": "Dependency vulnerabilities", "resilience": "Resilience and local authentication", "backend": "Backend", "production": "Production readiness", "source": "Source scan",
     "reverse-signing": "Signing certificate", "reverse-ios-debug": "iOS debug flag", "reverse-ios-code": "iOS compiled code",
     "backend-supabase": "Backend (Supabase rules)", "backend-firebase": "Backend (Firebase rules)", "backend-api": "Backend (API code)",
 }

@@ -74,6 +74,34 @@ def macho_encryption(data):
     return 0
 
 
+def _resilience_ios(res, bdata, rel):
+    from .binaries import macho_info
+    mi = macho_info(bdata)
+    if not mi:
+        return
+    res.info["macho"] = mi
+    retest = "/mobsec:resilience <build>"
+    if not mi["pie"]:
+        res.add(Finding("resilience", "native-no-pie", "medium", "App binary is not position independent", rel,
+                        "The MH_PIE flag is not set in the main binary.", "Build with the default Xcode settings (Generate Position-Dependent Code = No).",
+                        sure="confirmed", risk="Without PIE the binary always loads at the same address, which makes memory attacks easier.", retest=retest, path=rel, fp_source="iospie"))
+    if mi["objc"] and not mi["stack_chk"]:
+        res.add(Finding("resilience", "native-no-canary", "low", "Objective-C or C code built without stack protection", rel,
+                        "The binary calls Objective-C but imports neither ___stack_chk_guard nor ___stack_chk_fail.",
+                        "Keep the default -fstack-protector flags in Other C Flags; remove any -fno-stack-protector.",
+                        sure="likely", risk="A memory bug in C or Objective-C code is easier to turn into an exploit.", retest=retest, path=rel, fp_source="ioscanary"))
+    if mi["objc"] and not mi["arc"]:
+        res.add(Finding("resilience", "no-arc", "low", "Objective-C code built without ARC", rel,
+                        "The binary calls Objective-C but imports no ARC runtime functions such as objc_release.",
+                        "Set Objective-C Automatic Reference Counting to Yes in Build Settings.",
+                        sure="likely", risk="Manual memory management leads to use-after-free bugs.", retest=retest, path=rel, fp_source="iosarc"))
+    if mi["stabs"] > 50:
+        res.add(Finding("resilience", "native-debug-symbols", "low", "App binary ships with debug symbols", rel,
+                        "%d debug (stab) symbols in the main binary." % mi["stabs"],
+                        "Set Strip Debug Symbols During Copy and Strip Linked Product to Yes for Release, and upload the dSYM to your crash tool.",
+                        sure="confirmed", risk="Debug symbols name every function, which makes the binary easier to read and patch.", retest=retest, path=rel, fp_source="iosstabs"))
+
+
 def _plist(data):
     try:
         return plistlib.loads(data)
@@ -148,6 +176,7 @@ def scan_ipa(path, project_bundle=None):
         crypt = macho_encryption(bdata)
         res.encrypted = crypt == 1
         res.info["cryptid"] = crypt
+        _resilience_ios(res, bdata, "%s!%s%s" % (build_name, app, executable))
         if crypt == 1:
             res.not_tested.append(NotTested("reverse-ios-code", "encrypted", "the main binary is FairPlay-encrypted (App Store IPA); only resources were scanned"))
         else:
