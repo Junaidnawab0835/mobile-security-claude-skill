@@ -9,7 +9,7 @@
       "name": "mobsec",
       "source": "./",
       "description": "Audits a mobile app before release: exposed keys, leaky logs, debug builds, device exposure, open backends, store readiness.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "security",
       "keywords": ["security", "mobile", "android", "ios", "react-native", "flutter"]
     }

@@ -68,6 +68,8 @@ def cmd_detect(args, config):
         }.get(q["key"])
         det["questions"].append({"key": q["key"], "question": q["question"], "why": q["why"], "type": q["type"],
                                  "choices": q.get("choices"), "required": q["required"], "current": current, "suggested": guess})
+    from mobsec.ask import build_ask
+    det["ask"] = build_ask(det, det["answers"])
     print(json.dumps(det, indent=2, default=str))
     return 0
 
@@ -90,6 +92,37 @@ def cmd_setup(args, config):
     config.save()
     print(json.dumps({"saved": config.path, "setup_complete": config.setup_complete(),
                       "missing": [q["key"] for q in config.missing_answers()]}, indent=2))
+    return 0
+
+
+def cmd_setup_answers(args, config):
+    """Save answers picked on the option screens. The JSON maps each question's text to the chosen label or labels."""
+    from mobsec.ask import build_ask, answers_to_setup
+    try:
+        chosen = json.loads(args.setup_answers)
+    except ValueError as e:
+        print("--setup-answers needs JSON: %s" % e, file=sys.stderr)
+        return 3
+    det = detect_all(args.project)
+    screens = build_ask(det, {q["key"]: config.get(q["key"]) for q in QUESTIONS})
+    values = answers_to_setup(screens, chosen)
+    if values.get("owner_confirmed") is False:
+        print(json.dumps({"saved": None, "stopped": "owner-not-confirmed",
+                          "message": "mobsec only tests apps you own or have written permission to test. Nothing was saved."}, indent=2))
+        return 3
+    by_key = {q["key"]: q for q in QUESTIONS}
+    for k, v in values.items():
+        if v is None:
+            continue
+        raw = ",".join(str(x) for x in v) if isinstance(v, list) else ("true" if v is True else "false" if v is False else str(v))
+        try:
+            config.set(k, parse_value(by_key[k], raw))
+        except ValueError as e:
+            print("%s: %s" % (k, e), file=sys.stderr)
+            return 3
+    config.save()
+    print(json.dumps({"saved": config.path, "answers": values, "setup_complete": config.setup_complete(),
+                      "missing": [q["key"] for q in config.missing_answers()]}, indent=2, default=str))
     return 0
 
 
@@ -136,6 +169,7 @@ def main(argv=None):
     ap.add_argument("--quiet", action="store_true", help="print only the result line")
     ap.add_argument("--merge-device", help="JSON findings file written by adb_check.py to include in this report")
     ap.add_argument("--detect", action="store_true", help="print detection and first-run questions as JSON")
+    ap.add_argument("--setup-answers", metavar="JSON", help="save answers chosen on the option screens: {question text: label or [labels]}")
     ap.add_argument("--setup", nargs="+", help="save first-run answers: key=value ...")
     ap.add_argument("--accept", help="accept a finding id")
     ap.add_argument("--reason", help="reason for --accept")
@@ -151,6 +185,8 @@ def main(argv=None):
     config = ProjectConfig(args.project)
     if args.detect:
         return cmd_detect(args, config)
+    if args.setup_answers:
+        return cmd_setup_answers(args, config)
     if args.setup:
         return cmd_setup(args, config)
     if args.accept:

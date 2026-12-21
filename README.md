@@ -74,7 +74,7 @@ Open your agent in the app's folder and type:
 /mobsec:audit
 ```
 
-The first time, it asks ten short questions about the app on one screen (see [Questions it asks about your app](#questions-it-asks-about-your-app)). Reply `ok` to accept the detected answers. They are saved in `.mobsec.json` and never asked again. Then every check that can run runs, and you get one report.
+The first time, it asks ten short questions about the app as clickable options (see [Questions it asks about your app](#questions-it-asks-about-your-app)). Detected answers are pre-selected as "(Recommended)". They are saved in `.mobsec.json` and never asked again. Then every check that can run runs, and you get one report.
 
 ### Advanced usage
 
@@ -108,12 +108,14 @@ Exit code 0 is PASS, 1 is FAIL, 2 is INCOMPLETE, 3 is an error.
 
 ## Questions it asks about your app
 
-Before the first scan, `/mobsec:setup` asks ten questions on one screen, so the checks fit the app. It detects what it can first and puts its guess in brackets, so most people only reply `ok`. The answers are saved in `.mobsec.json` and every other skill reads them from there.
+Before the first scan, `/mobsec:setup` asks ten questions so the checks fit the app. They appear as clickable options on three short screens, with an "Other" box for typing your own answer. mobsec detects what it can first and marks those answers "(Recommended)", so most people only click through. The answers are saved in `.mobsec.json` and every other skill reads them from there.
+
+If your agent has no option tool, the same questions come as one numbered list, and you reply `ok` to accept the suggestions.
 
 | # | Question | Why it is asked |
 |---|---|---|
 | 1 | Is this your app, or has the owner asked you in writing to test it? | mobsec only tests apps you own or may test. "No" stops every command. There is no guess for this one. |
-| 2 | What kind of app is it? (video, payments, health, social, AI, kids, generic) | Adds the checks that matter for that type, for example screenshot blocking for video and biometric locks for payments. |
+| 2 | What kind of app is it? Two pick-any questions: video, payments, health; then chat, AI, kids | Adds the checks that matter for that type, for example screenshot blocking for video and biometric locks for payments. |
 | 3 | Which stores will you publish on? (Android, iOS) | Decides which build checks the release gate requires. |
 | 4 | Which framework? (Expo, React Native, Flutter, Capacitor, native) | Picks how the build is unpacked and which fixes are shown. |
 | 5 | Which backend? (Supabase, Firebase, your own API, none) | Turns on the database rules and API route checks. |
@@ -134,7 +136,7 @@ To change one answer later, pass it directly, for example `/mobsec:setup profile
 | `/mobsec:audit [build]` | Everything that can run, one report. |
 | `/mobsec:setup [key=value]` | The first-run questions. Re-run to change an answer. |
 | `/mobsec:release <build>` | Strict pre-publish gate: every required check on the file you will upload, plus store readiness (privacy policy, account deletion, target SDK, permission strings, privacy manifest, tracking prompt, crash reporting). |
-| `/mobsec:fix [critical\|high\|all\|id]` | Applies fixes from the last report one approved change at a time. Only you can start it. |
+| `/mobsec:fix [critical\|high\|all\|id]` | Applies fixes from the last report one change at a time. Each change is shown as a diff with Apply, Skip and Stop buttons. Only you can start it. |
 
 **One area at a time**
 

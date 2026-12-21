@@ -3,7 +3,7 @@ name: fix
 description: Applies fixes for findings in the latest mobsec report, one approved change at a time, then re-runs the source checks. Only the user can start it by typing /mobsec:fix. Arguments: critical, high, all, or a finding id.
 argument-hint: "[critical|high|all|<finding-id>]"
 disable-model-invocation: true
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *)
+allowed-tools: AskUserQuestion Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *)
 ---
 
 
@@ -57,11 +57,11 @@ A severity word limits the scope. A finding id fixes that one finding.
 
 1. Read the latest report: `.mobsec/latest.json`. If it does not exist, say "run `/mobsec` first" and stop. Filter findings by `$0` (severity word or id). Skip accepted findings.
 
-2. Show the full list of changes you intend to make, one line each: finding id, file, one-sentence change. Ask the user to confirm the list before you touch anything. Stop if they decline.
+2. Show the full list of changes you intend to make, one line each: finding id, file, one-sentence change. Then ask whether to go ahead. With a multiple-choice question tool, use one question with the header "Fix plan" and the options "Go ahead" (fix them one at a time, asking before each change) and "Cancel" (change nothing). Without one, ask in plain text. Stop if they cancel.
 
 3. For each finding, in severity order:
    - Open the file. Prepare the smallest change that fixes it, using the `fix` text in the report and the matching guide in `${CLAUDE_PLUGIN_ROOT}/references/`.
-   - Show the diff. Ask "Apply this change? (yes / skip / stop)". Apply only on yes.
+   - Show the diff. Then ask "Apply this change?". With a multiple-choice question tool, use the header "Change N/M" and the options "Apply" (write this change), "Skip" (leave this finding open and go to the next) and "Stop" (end here and re-run the checks). Without one, ask "Apply this change? (yes / skip / stop)". Apply only on "Apply" or yes.
    - **Key findings**: remove the key from code and replace the call with a request to the user's own server endpoint (create a stub route if the project has a server folder, with a clear `TODO: set <PROVIDER>_API_KEY on the server`). Do not touch `.env` values. Then print, once: "Replace this key in the provider's dashboard now. mobsec never rotates keys for you." The finding stays open until the user confirms they replaced it.
    - **Backend findings**: write the migration or rules file in the repo and mark the change "needs a deploy". Never run a deploy or a database command.
    - **Build config**: edit Gradle, `app.json`, `Info.plist` or bundler config. Say that a rebuild is needed.

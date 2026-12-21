@@ -2,7 +2,7 @@
 name: audit
 description: Runs every mobile security check that can run (keys, logs, network, backend, production readiness, built app if available) and gives one report with proof and a fix for each problem. Use when the user says "check my app's security", "audit my app", "is my app secure", "scan my mobile app", or just "/mobsec".
 argument-hint: "[path-to-apk-aab-or-ipa]"
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *)
+allowed-tools: AskUserQuestion Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *)
 disallowed-tools: Edit Write MultiEdit NotebookEdit
 ---
 

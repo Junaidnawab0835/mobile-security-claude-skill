@@ -148,6 +148,45 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(public_key_info(make_fixtures.rsa_cert(1024, "x"))["bits"], 1024)
         self.assertEqual(public_key_info(make_fixtures.rsa_cert(3072, "x"))["bits"], 3072)
 
+    def test_setup_screens(self):
+        from mobsec.ask import build_ask, answers_to_setup, MAX_HEADER
+        from mobsec.detect import detect_all
+        det = detect_all(os.path.join(OUT, "clean"))
+        screens = build_ask(det, {})
+        keys = {q["key"] for scr in screens for q in scr}
+        self.assertEqual(keys, {"owner_confirmed", "stores", "framework", "backend", "profiles", "payments", "has_login", "release_build", "repo_visibility", "device_connected"})
+        for scr in screens:
+            self.assertLessEqual(len(scr), 4)
+            for q in scr:
+                self.assertLessEqual(len(q["header"]), MAX_HEADER, q["header"])
+                self.assertTrue(2 <= len(q["options"]) <= 4, q["question"])
+                labels = [o["label"] for o in q["options"]]
+                self.assertEqual(len(labels), len(set(labels)), q["question"])
+        self.assertEqual(screens[0][0]["key"], "owner_confirmed")
+        fw = screens[0][2]["options"][0]["label"]
+        self.assertTrue(fw.endswith("(Recommended)") and fw.startswith("Expo"), fw)
+        chosen = {screens[0][0]["question"]: "Yes, I may test it", screens[0][1]["question"]: ["Google Play (Recommended)"],
+                  screens[1][0]["question"]: ["Payments or shopping"], screens[1][1]["question"]: ["AI features", "None of these"],
+                  screens[1][2]["question"]: "Store billing", screens[2][0]["question"]: "app/release/app.aab"}
+        out = answers_to_setup(screens, chosen)
+        self.assertEqual(out["owner_confirmed"], True)
+        self.assertEqual(out["stores"], ["android"])
+        self.assertEqual(out["profiles"], ["ai", "payments"])
+        self.assertEqual(out["payments"], "play-billing")
+        self.assertEqual(out["release_build"], "app/release/app.aab")
+
+    def test_setup_answers_command(self):
+        proj = os.path.join(OUT, "asktest")
+        os.makedirs(proj, exist_ok=True)
+        q = "Is this your app, or has its owner asked you in writing to test it?"
+        res = subprocess.run([sys.executable, "-I", SCAN, "--project", proj, "--setup-answers", json.dumps({q: "No"})], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 3)
+        self.assertFalse(os.path.exists(os.path.join(proj, ".mobsec.json")))
+        res = subprocess.run([sys.executable, "-I", SCAN, "--project", proj, "--setup-answers", json.dumps({q: "Yes, I may test it", "Who can see the git repository?": "Public"})], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        saved = json.load(open(os.path.join(proj, ".mobsec.json")))
+        self.assertEqual((saved["owner_confirmed"], saved["repo_visibility"]), (True, "public"))
+
     def test_parse_osv(self):
         from mobsec.privacy import parse_osv
         data = {"results": [{"source": {"path": "pubspec.lock"}, "packages": [{"package": {"name": "http", "version": "0.12.0", "ecosystem": "Pub"},

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (2026-12-21)
+
+- Setup questions appear as clickable options on three screens, with detected answers marked "(Recommended)" and an "Other" box. The scanner builds the screens (`--detect` returns `ask`) and saves the picked labels (`--setup-answers`). Plain-text questions remain as a fallback.
+- `/mobsec:fix` asks Go ahead or Cancel for the plan, and Apply, Skip or Stop for each change.
+
 ## 0.2.0 (2026-12-21)
 
 - OWASP MASTG and MASWE ids on every finding, read from the OWASP source files; coverage line and a list of tests that need a device or a tester.
