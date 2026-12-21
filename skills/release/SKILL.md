@@ -9,7 +9,7 @@ disallowed-tools: Edit Write MultiEdit NotebookEdit
 
 # mobsec release
 
-The gate before publishing. Read-only. Same checks as the audit, but the required set is enforced: reverse engineering, keys in source and in the build, logs, network, production readiness, and backend when a backend is declared. Device checks are optional and listed as not tested when no phone is attached.
+The gate before publishing. Read-only. Same checks as the audit, but the required set is enforced: reverse engineering, keys in source and in the build, logs, network, crypto, resilience, production readiness, and backend when a backend is declared. Device checks are optional and listed as not tested when no phone is attached.
 
 ## When to Use This Skill
 
@@ -58,7 +58,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --command release --
    - **PASS**: say what was not tested and what it would take to cover it. Remind them a pass means no known serious issue, not that the app cannot be hacked.
    - **FAIL**: list the critical and high ids in fix order, then "Run `/mobsec:fix`, rebuild, and run `/mobsec:release <new build>` again."
    - **INCOMPLETE**: name the missing required check and the one command or tool that would make it run.
-   - Point at the store items the scanner can only partly check: privacy policy URL in the listing, data safety form or privacy labels matching the SDKs in the app, account deletion.
+   - Point at the store items the scanner can only partly check: privacy policy URL in the listing, data safety form or privacy labels matching the SDKs in the app (the report's STORE PRIVACY FORMS table is a starting point), account deletion.
+   - Mention the NEEDS A DEVICE OR A TESTER list: PASS covers what a static scan can see, not those runtime tests.
 
 5. An accepted critical finding still fails release. Say so if it applies.
 

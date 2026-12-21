@@ -315,7 +315,7 @@ def render_pdf(report, path, version, check_labels):
         if f.get("retest"):
             doc.labeled("Retest", f["retest"])
         std = f.get("standards") or {}
-        parts = list(std.get("mastg", [])) + list(std.get("maswe", [])) + (["OWASP " + std["api"]] if std.get("api") else [])
+        parts = list(std.get("mastg", [])) + list(std.get("maswe", [])) + ([std["api"]] if std.get("api") else [])
         if parts:
             doc.labeled("OWASP", ", ".join(parts))
         doc.y -= 6

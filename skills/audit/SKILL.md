@@ -20,7 +20,8 @@ Full audit of the current project in one command. Read-only: this skill never ed
 
 ## What This Skill Does
 
-- Runs the keys, logs, network, backend and production-readiness checks on the source code, and the reverse-engineering check on the release build when one is available.
+- Runs the keys, logs, network, crypto, resilience, backend and production-readiness checks on the source code, and the reverse-engineering, resilience and key checks on the release build when one is available.
+- Tags every finding with its OWASP MASTG test and MASWE weakness ids, states how many of the 294 MASTG tests the run covered, and lists the tests that need a device or a human tester for this app type.
 - Raises or lowers severities according to the app type chosen in setup (video, payments, health, social, AI, kids).
 - Prints one report: a verdict, a "do this first" box, then one card per finding with proof, risk, fix and retest command.
 - Saves the report as Markdown, JSON and PDF under `.mobsec/` and compares it with the previous run.
@@ -64,6 +65,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --command audit --bu
 3. Read the printed report. It is already in the final format. Show it to the user as is, in a code block, then add at most five short lines of your own:
    - which findings to fix first and why, if the DO THIS FIRST block does not already say it;
    - which NOT TESTED lines matter for this app and the one command that would cover each (`/mobsec:reverse <build>`, `/mobsec:device`);
+   - if the report has a NEEDS A DEVICE OR A TESTER section, one sentence saying these OWASP tests need a running app and a proxy or a rooted test phone, so a clean report does not cover them;
    - the one-line reminder: "Run `/mobsec:fix` to apply fixes one at a time, then `/mobsec:release <build>` before publishing."
 
 4. For `Sure?: Likely` findings in the backend or logs checks, you may open the named file at the named line and judge whether it is a real problem. If it is clearly a false alarm, say so and offer the accept command:

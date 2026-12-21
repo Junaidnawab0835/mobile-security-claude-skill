@@ -29,7 +29,7 @@ def standards_for(check, rule):
 def standards_line(std):
     parts = list(std.get("mastg", [])) + list(std.get("maswe", []))
     if std.get("api"):
-        parts.append("OWASP " + std["api"])
+        parts.append(std["api"])
     return ", ".join(parts)
 
 
