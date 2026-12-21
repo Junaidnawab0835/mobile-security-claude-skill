@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Tests for the mobsec scanner. Run: python3 tests/test_scan.py
+
+Builds the fixtures, scans the insecure and clean projects and builds, and checks:
+- every planted problem in tests/planted.json is found;
+- the clean fixture has no critical or high finding;
+- no key value appears anywhere in any report (rule 3);
+- exit codes match the result.
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SCAN = os.path.join(ROOT, "scripts", "scan.py")
+OUT = os.path.join(HERE, "out")
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+import make_fixtures  # noqa: E402
+
+
+def run_scan(project, builds=(), command="audit", checks=None):
+    cmd = [sys.executable, "-I", SCAN, "--project", project, "--command", command, "--json"]
+    for b in builds:
+        cmd += ["--build", b]
+    if checks:
+        cmd += ["--checks", checks]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    try:
+        report = json.loads(res.stdout)
+    except ValueError:
+        raise AssertionError("scan did not print JSON. stdout=%r stderr=%r" % (res.stdout[-2000:], res.stderr[-2000:]))
+    return res.returncode, report, res.stdout
+
+
+class FixtureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        make_fixtures.build_all(OUT)
+        cls.keys = make_fixtures.fake_keys(7)
+        with open(os.path.join(HERE, "planted.json")) as fh:
+            cls.planted = json.load(fh)
+
+    def assert_planted(self, report, group, label):
+        found = [(f["check"] + "." + f["rule"], f["path"] or "", f["where"]) for f in report["findings"]]
+        missing = []
+        for rule, frag in self.planted[group]:
+            if not any(rule == r and (frag in p or frag in w) for r, p, w in found):
+                missing.append("%s @ %s" % (rule, frag))
+        self.assertFalse(missing, "%s: planted problems not found:\n  %s\nfound:\n  %s" % (label, "\n  ".join(missing), "\n  ".join(sorted("%s @ %s" % (r, p) for r, p, _ in found))))
+
+    def assert_no_key_values(self, text):
+        for name, value in self.keys.items():
+            self.assertNotIn(value, text, "key value for %s leaked into the report" % name)
+            self.assertNotIn(value[:12], text, "key prefix for %s leaked into the report" % name)
+
+    def test_insecure_source(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"))
+        self.assertEqual(report["result"], "FAIL")
+        self.assertEqual(code, 1)
+        self.assert_planted(report, "source", "insecure source")
+        self.assert_no_key_values(raw)
+        self.assertTrue(report["do_this_first"])
+
+    def test_insecure_apk(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.apk")], checks="reverse,keys,network,device")
+        self.assert_planted(report, "apk", "insecure APK")
+        self.assert_no_key_values(raw)
+        self.assertEqual(report["context"].get("package"), "com.example.sample")
+
+    def test_insecure_aab(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.aab")], checks="reverse,keys,network,device")
+        self.assert_planted(report, "aab", "insecure AAB")
+        self.assert_no_key_values(raw)
+
+    def test_insecure_ipa(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.ipa")], checks="reverse,keys,network,device")
+        self.assert_planted(report, "ipa", "insecure IPA")
+        self.assert_no_key_values(raw)
+        self.assertEqual(report["context"].get("bundle_id"), "com.example.sample")
+
+    def test_clean_release_passes(self):
+        code, report, raw = run_scan(os.path.join(OUT, "clean"), [os.path.join(OUT, "clean.apk"), os.path.join(OUT, "clean.ipa")], command="release")
+        bad = [f["id"] + ": " + f["title"] for f in report["findings"] if f["severity"] in ("critical", "high")]
+        self.assertFalse(bad, "clean fixture has critical/high findings:\n  " + "\n  ".join(bad))
+        self.assertEqual(report["result"], "PASS", json.dumps(report["missing_required"] + report["not_tested"], indent=2))
+        self.assertEqual(code, 0)
+        self.assert_no_key_values(raw)
+
+    def test_release_without_build_is_incomplete(self):
+        code, report, raw = run_scan(os.path.join(OUT, "clean"), command="release")
+        self.assertEqual(report["result"], "INCOMPLETE")
+        self.assertEqual(code, 2)
+
+    def test_owner_not_confirmed_blocks(self):
+        proj = os.path.join(OUT, "noowner")
+        os.makedirs(proj, exist_ok=True)
+        with open(os.path.join(proj, ".mobsec.json"), "w") as fh:
+            json.dump({"owner_confirmed": False}, fh)
+        res = subprocess.run([sys.executable, "-I", SCAN, "--project", proj], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 3)
+        self.assertIn("owner-not-confirmed", res.stdout)
+
+    def test_accept_moves_finding(self):
+        proj = os.path.join(OUT, "insecure")
+        code, report, raw = run_scan(proj, checks="production")
+        target = next(f for f in report["findings"] if f["rule"] == "crash-reporting-missing")
+        subprocess.run([sys.executable, "-I", SCAN, "--project", proj, "--accept", target["id"], "--reason", "test", "--until", "2099-01-01"], check=True, capture_output=True)
+        code, report, raw = run_scan(proj, checks="production")
+        self.assertTrue(any(f["id"] == target["id"] for f in report["accepted"]))
+
+    def test_masker_hides_values(self):
+        from mobsec.model import safe_text
+        for value in self.keys.values():
+            out = safe_text("prefix %s suffix user@example.com" % value)
+            self.assertNotIn(value, out)
+            self.assertNotIn("user@example.com", out)
+
+    def test_axml_roundtrip(self):
+        from mobsec.android import parse_axml
+        root = parse_axml(make_fixtures.axml_manifest("com.example.sample", True))
+        app = root.first("application")
+        self.assertEqual(app.attrs.get("debuggable"), "true")
+        self.assertEqual(root.first("manifest").attrs.get("package"), "com.example.sample")
+        self.assertEqual(root.first("uses-sdk").attrs.get("targetSdkVersion"), "30")
+        self.assertEqual(len(root.find_all("activity")), 3)
+
+    def test_proto_manifest_roundtrip(self):
+        from mobsec.android import parse_proto_manifest
+        root = parse_proto_manifest(make_fixtures.proto_manifest("com.example.sample", True))
+        self.assertEqual(root.first("application").attrs.get("debuggable"), "true")
+        self.assertEqual(root.first("manifest").attrs.get("package"), "com.example.sample")
+        self.assertEqual(root.first("uses-sdk").attrs.get("targetSdkVersion"), "30")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

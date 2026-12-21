@@ -1,0 +1,10 @@
+{
+  "name": "mobsec",
+  "displayName": "Mobile Security Audit",
+  "version": "0.1.0",
+  "description": "Audits a mobile app before release: exposed keys, leaky logs, debug builds, device exposure, open backends, store readiness. Proof and a fix for every finding. Keys never leave your machine.",
+  "author": { "name": "mobsec contributors" },
+  "license": "MIT",
+  "repository": "https://github.com/Junaidnawab0835/mobsec",
+  "keywords": ["security", "mobile", "android", "ios", "react-native", "expo", "flutter", "capacitor", "supabase", "firebase"]
+}

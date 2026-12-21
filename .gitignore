@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.mobsec/
+tests/out/
+.DS_Store

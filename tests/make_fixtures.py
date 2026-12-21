@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Builds the test fixtures: an insecure and a clean project, each with a synthetic APK, AAB and IPA.
+
+Nothing key-shaped is stored in the repo. Fake keys are generated here, at run time, with the right
+prefix and length for each detector but a body that cannot be real. Output goes to tests/out/ (gitignored).
+
+The APK and AAB are small hand-made archives: a real binary AndroidManifest.xml (AXML), a real
+protobuf manifest, a minimal DEX with a string table, a JavaScript bundle, assets and a signature file.
+The IPA has a binary Info.plist, a provisioning profile and a tiny Mach-O header. They exercise the
+same readers that real builds go through.
+"""
+import hashlib
+import json
+import os
+import plistlib
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+ANDROID_NS = "http://schemas.android.com/apk/res/android"
+
+ATTR = {  # name -> resource id (must match android.py ATTR_IDS)
+    "name": 0x01010003, "permission": 0x01010006, "debuggable": 0x0101000f, "exported": 0x01010010,
+    "scheme": 0x01010027, "minSdkVersion": 0x0101020c, "targetSdkVersion": 0x01010270, "allowBackup": 0x01010280,
+    "versionCode": 0x0101021b, "versionName": 0x0101021c, "usesCleartextTraffic": 0x010104ec, "autoVerify": 0x010104ee,
+}
+
+
+def rnd(alphabet, n, seed):
+    r = random.Random(seed)
+    return "".join(r.choice(alphabet) for _ in range(n))
+
+
+def fake_keys(seed=7):
+    a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+    return {
+        "openai": "sk-proj-" + rnd(a, 24, seed) + "T3BlbkFJ" + rnd(a, 24, seed + 1),
+        "stripe_secret": "sk_live_" + rnd(a, 28, seed + 2),
+        "stripe_pub": "pk_live_" + rnd(a, 28, seed + 3),
+        "supabase_secret": "sb_secret_" + rnd(a, 30, seed + 4),
+        "aws": "AKIA" + rnd("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 16, seed + 5),
+        "anthropic": "sk-ant-api03-" + rnd(a + "_-", 90, seed + 6),
+        "google": "AIza" + rnd(a + "_-", 35, seed + 7),
+        "db_url": "postgres://app:" + rnd(a, 16, seed + 8) + "@db.prod-cluster.internal:5432/app",
+    }
+
+
+# ----------------------------------------------------------------------------- AXML encoder
+def _utf16_pool(strings):
+    offsets = []
+    body = b""
+    for s in strings:
+        offsets.append(len(body))
+        body += struct.pack("<H", len(s)) + s.encode("utf-16-le") + b"\x00\x00"
+    while len(body) % 4:
+        body += b"\x00"
+    header_size = 28
+    strings_start = header_size + 4 * len(strings)
+    size = strings_start + len(body)
+    head = struct.pack("<HHIIIIII", 0x0001, header_size, size, len(strings), 0, 0, strings_start, 0)
+    return head + b"".join(struct.pack("<I", o) for o in offsets) + body
+
+
+class AxmlWriter:
+    def __init__(self):
+        self.attr_names = list(ATTR.keys())
+        self.strings = list(self.attr_names)
+        self.chunks = []
+
+    def idx(self, s):
+        if s not in self.strings:
+            self.strings.append(s)
+        return self.strings.index(s)
+
+    def start(self, name, attrs=None, line=1):
+        attrs = attrs or {}
+        name_i = self.idx(name)
+        ns_i = self.idx(ANDROID_NS)
+        body = b""
+        for k, v in attrs.items():
+            k_i = self.idx(k)
+            if isinstance(v, bool):
+                dtype, data, raw = 0x12, (0xFFFFFFFF if v else 0), 0xFFFFFFFF
+            elif isinstance(v, int):
+                dtype, data, raw = 0x10, v, 0xFFFFFFFF
+            else:
+                vi = self.idx(v)
+                dtype, data, raw = 0x03, vi, vi
+            body += struct.pack("<IIIHBBI", ns_i if k in ATTR else 0xFFFFFFFF, k_i, raw, 8, 0, dtype, data)
+        ext = struct.pack("<IIHHHHHH", 0xFFFFFFFF, name_i, 20, 20, len(attrs), 0, 0, 0)
+        chunk = struct.pack("<HHIII", 0x0102, 16, 16 + len(ext) + len(body), line, 0xFFFFFFFF) + ext + body
+        self.chunks.append(chunk)
+
+    def end(self, name, line=1):
+        self.chunks.append(struct.pack("<HHIIIII", 0x0103, 16, 24, line, 0xFFFFFFFF, 0xFFFFFFFF, self.idx(name)))
+
+    def build(self):
+        self.idx("android")
+        self.idx(ANDROID_NS)
+        pool = _utf16_pool(self.strings)
+        resmap = struct.pack("<HHI", 0x0180, 8, 8 + 4 * len(self.attr_names)) + b"".join(struct.pack("<I", ATTR[n]) for n in self.attr_names)
+        ns_start = struct.pack("<HHIIIII", 0x0100, 16, 24, 1, 0xFFFFFFFF, self.idx("android"), self.idx(ANDROID_NS))
+        ns_end = struct.pack("<HHIIIII", 0x0101, 16, 24, 1, 0xFFFFFFFF, self.idx("android"), self.idx(ANDROID_NS))
+        body = pool + resmap + ns_start + b"".join(self.chunks) + ns_end
+        return struct.pack("<HHI", 0x0003, 8, 8 + len(body)) + body
+
+
+def axml_manifest(pkg, insecure):
+    w = AxmlWriter()
+    w.start("manifest", {"package": pkg, "versionCode": 7, "versionName": "1.0.7"})
+    w.start("uses-sdk", {"minSdkVersion": 24, "targetSdkVersion": 30 if insecure else 35})
+    w.end("uses-sdk")
+    w.start("uses-permission", {"name": "android.permission.INTERNET"})
+    w.end("uses-permission")
+    app_attrs = {"allowBackup": True, "debuggable": True, "usesCleartextTraffic": True} if insecure else {"allowBackup": False}
+    w.start("application", app_attrs)
+    w.start("activity", {"name": pkg + ".MainActivity", "exported": True})
+    w.start("intent-filter")
+    w.start("action", {"name": "android.intent.action.MAIN"})
+    w.end("action")
+    w.start("category", {"name": "android.intent.category.LAUNCHER"})
+    w.end("category")
+    w.end("intent-filter")
+    w.end("activity")
+    if insecure:
+        w.start("activity", {"name": pkg + ".PaymentActivity", "exported": True})
+        w.end("activity")
+        w.start("provider", {"name": pkg + ".DataProvider", "exported": True})
+        w.end("provider")
+        w.start("activity", {"name": pkg + ".LinkActivity", "exported": True})
+        w.start("intent-filter")
+        w.start("action", {"name": "android.intent.action.VIEW"})
+        w.end("action")
+        w.start("data", {"scheme": "https"})
+        w.end("data")
+        w.end("intent-filter")
+        w.end("activity")
+    w.end("application")
+    w.end("manifest")
+    return w.build()
+
+
+# ----------------------------------------------------------------------------- protobuf encoder (AAB manifest)
+def _vi(n):
+    out = b""
+    while True:
+        b = n & 0x7f
+        n >>= 7
+        if n:
+            out += bytes([b | 0x80])
+        else:
+            return out + bytes([b])
+
+
+def _ld(field, payload):
+    return _vi((field << 3) | 2) + _vi(len(payload)) + payload
+
+
+def _varint_field(field, value):
+    return _vi((field << 3) | 0) + _vi(value)
+
+
+def pb_attr(name, value):
+    msg = _ld(1, ANDROID_NS.encode()) + _ld(2, name.encode())
+    if isinstance(value, bool):
+        msg += _ld(6, _ld(7, _varint_field(8, 1 if value else 0)))
+    elif isinstance(value, int):
+        msg += _ld(6, _ld(7, _varint_field(6, value)))
+    else:
+        msg += _ld(3, value.encode())
+    return _ld(4, msg)
+
+
+def pb_element(name, attrs=None, children=()):
+    el = _ld(3, name.encode())
+    for k, v in (attrs or {}).items():
+        el += pb_attr(k, v)
+    for c in children:
+        el += _ld(5, _ld(1, c))
+    return el
+
+
+def proto_manifest(pkg, insecure):
+    main = pb_element("activity", {"name": pkg + ".MainActivity", "exported": True}, [
+        pb_element("intent-filter", {}, [pb_element("action", {"name": "android.intent.action.MAIN"}), pb_element("category", {"name": "android.intent.category.LAUNCHER"})])])
+    children = [main]
+    if insecure:
+        children.append(pb_element("service", {"name": pkg + ".SyncService", "exported": True}))
+    app = pb_element("application", {"debuggable": True, "allowBackup": True} if insecure else {"allowBackup": False}, children)
+    sdk = pb_element("uses-sdk", {"minSdkVersion": 24, "targetSdkVersion": 30 if insecure else 35})
+    manifest = pb_element("manifest", {"package": pkg, "versionCode": 7}, [sdk, app])
+    return _ld(1, manifest)
+
+
+# ----------------------------------------------------------------------------- minimal DEX
+def make_dex(strings, types):
+    """A DEX with only a header, string_ids, type_ids and string_data. Enough for the string reader."""
+    header_size = 0x70
+    string_ids_off = header_size
+    type_ids_off = string_ids_off + 4 * len(strings)
+    data_off = type_ids_off + 4 * len(types)
+    data = b""
+    offsets = []
+    for s in strings:
+        offsets.append(data_off + len(data))
+        data += _vi(len(s)) + s.encode("utf-8") + b"\x00"
+    string_ids = b"".join(struct.pack("<I", o) for o in offsets)
+    type_ids = b"".join(struct.pack("<I", strings.index(t)) for t in types)
+    total = data_off + len(data)
+    header = bytearray(header_size)
+    header[0:8] = b"dex\n035\x00"
+    struct.pack_into("<I", header, 0x20, total)
+    struct.pack_into("<I", header, 0x24, header_size)
+    struct.pack_into("<I", header, 0x28, 0x12345678)
+    struct.pack_into("<II", header, 0x38, len(strings), string_ids_off)
+    struct.pack_into("<II", header, 0x40, len(types), type_ids_off)
+    return bytes(header) + string_ids + type_ids + data
+
+
+def dex_for(pkg, insecure, keys):
+    p = "L" + pkg.replace(".", "/") + "/"
+    if insecure:
+        types = [p + "MainActivity;", p + "PaymentActivity;", p + "api/ApiClient;", p + "api/AuthManager;", p + "billing/PremiumChecker;",
+                 p + "data/UserRepository;", p + "data/OrderRepository;", p + "ui/LoginScreen;", p + "ui/HomeScreen;", p + "ui/SettingsScreen;",
+                 p + "util/Logger;", p + "util/Prefs;"]
+        strings = ['~~D8{"compilation-mode":"debug","version":"8.3.37"}', "isPremium", "Bearer " + keys["openai"], keys["aws"], "https://api.openai.com/v1/chat/completions"]
+    else:
+        types = [p + "a;", p + "b;", p + "c;", p + "d;", p + "e;", p + "f;", p + "g;", p + "h;", p + "i;", p + "j;", p + "k;", p + "l;"]
+        strings = ['~~R8{"compilation-mode":"release","version":"8.3.37"}', "https://api.example.com", keys["stripe_pub"]]
+    all_strings = sorted(set(strings + types))
+    return make_dex(all_strings, types)
+
+
+# ----------------------------------------------------------------------------- bundles and archives
+HERMES_MAGIC = b"\xc6\x03\xc6\x03\xc6\x03\x19\x1f"
+
+
+def js_bundle(insecure, keys):
+    if insecure:
+        return ('var __DEV__=true;__d(function(g,r,i,a,m,e,d){const OPENAI_KEY="%s";const supa="%s";function login(u,p){console.log("login",u,p);fetch("http://api.example.dev/login")}'
+                'const isPremium=()=>true;m.exports={login,isPremium}},0,[]);' % (keys["openai"], keys["supabase_secret"])).encode()
+    return HERMES_MAGIC + b"\x00" * 120 + b"https://api.example.com\x00" + keys["stripe_pub"].encode() + b"\x00" + b"Welcome back\x00" * 4
+
+
+def make_apk(path, pkg, insecure, keys):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("AndroidManifest.xml", axml_manifest(pkg, insecure))
+        z.writestr("classes.dex", dex_for(pkg, insecure, keys))
+        z.writestr("assets/index.android.bundle", js_bundle(insecure, keys))
+        if insecure:
+            z.writestr("resources.arsc", b"\x02\x00\x0c\x00" + b"\x00" * 60 + ("google_api_key\x00" + keys["google"]).encode("utf-16-le"))
+            z.writestr("assets/index.android.bundle.map", json.dumps({"version": 3, "sources": ["src/App.tsx"], "mappings": "AAAA"}))
+            z.writestr("assets/.env", "STRIPE_SECRET_KEY=%s\nDATABASE_URL=%s\n" % (keys["stripe_secret"], keys["db_url"]))
+            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x0dAndroid Debug" + b"\x00" * 40)
+        else:
+            z.writestr("resources.arsc", b"\x02\x00\x0c\x00" + b"\x00" * 64)
+            z.writestr("META-INF/CERT.RSA", b"\x30\x82\x02\x00" + b"\x00" * 40 + b"\x13\x10Example Upload Key" + b"\x00" * 40)
+        z.writestr("res/values/strings.xml", b"<resources/>")
+
+
+def make_aab(path, pkg, insecure, keys):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("BundleConfig.pb", b"\x0a\x00")
+        z.writestr("base/manifest/AndroidManifest.xml", proto_manifest(pkg, insecure))
+        z.writestr("base/dex/classes.dex", dex_for(pkg, insecure, keys))
+        z.writestr("base/assets/index.android.bundle", js_bundle(insecure, keys))
+        if insecure:
+            z.writestr("base/assets/config.json", json.dumps({"anthropicKey": keys["anthropic"], "api": "http://staging.example.dev"}))
+
+
+def make_macho(strings, encrypted=False):
+    cmds = struct.pack("<IIIIII", 0x2C, 24, 0x4000, 0x8000, 1 if encrypted else 0, 0)
+    header = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 1, len(cmds), 0, 0)
+    return header + cmds + b"\x00" * 64 + b"\x00".join(s.encode() for s in strings) + b"\x00" * 64
+
+
+def make_ipa(path, bundle_id, insecure, keys):
+    info = {"CFBundleIdentifier": bundle_id, "CFBundleExecutable": "Sample", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "7",
+            "NSCameraUsageDescription": "To take profile photos"}
+    if insecure:
+        info["NSAppTransportSecurity"] = {"NSAllowsArbitraryLoads": True}
+        info["UIFileSharingEnabled"] = True
+    ents = {"application-identifier": "TEAMID." + bundle_id, "get-task-allow": insecure, "aps-environment": "development" if insecure else "production"}
+    prov = {"Name": "Sample Dev" if insecure else "Sample App Store", "Entitlements": ents}
+    if insecure:
+        prov["ProvisionedDevices"] = ["00008030-000000000000000E"]
+    prov_xml = plistlib.dumps(prov, fmt=plistlib.FMT_XML)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        app = "Payload/Sample.app/"
+        z.writestr(app + "Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+        z.writestr(app + "embedded.mobileprovision", b"\x30\x82\x10\x00" + b"\x00" * 32 + prov_xml + b"\x00" * 32)
+        z.writestr(app + "Sample", make_macho(["https://api.example.com", keys["openai"] if insecure else "Welcome", "isPremium" if insecure else "Home"]))
+        z.writestr(app + "main.jsbundle", js_bundle(insecure, keys))
+        if insecure:
+            z.writestr(app + "GoogleService-Info.plist", plistlib.dumps({"API_KEY": keys["google"], "PROJECT_ID": "sample"}, fmt=plistlib.FMT_XML))
+            z.writestr(app + "main.jsbundle.map", b'{"version":3,"sources":["App.tsx"]}')
+
+
+# ----------------------------------------------------------------------------- source trees
+def write(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def git(root, *args):
+    subprocess.run(["git", "-c", "user.email=fixture@example.com", "-c", "user.name=fixture"] + list(args), cwd=root, check=True, capture_output=True)
+
+
+def make_source(root, insecure, keys, pkg):
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    deps = {"expo": "~52.0.0", "react-native": "0.76.0", "@supabase/supabase-js": "^2.0.0", "expo-av": "~15.0.0", "express": "^4.0.0", "openai": "^4.0.0"}
+    if not insecure:
+        deps.update({"@sentry/react-native": "^6.0.0", "expo-secure-store": "~14.0.0", "expo-screen-capture": "~7.0.0", "express-rate-limit": "^7.0.0"})
+    write(root, "package.json", json.dumps({"name": "sample", "dependencies": deps}, indent=2))
+    extra = {"openaiKey": keys["openai"]} if insecure else {"eas": {"projectId": "00000000-0000-0000-0000-000000000000"}}
+    write(root, "app.json", json.dumps({"expo": {"name": "sample", "android": {"package": pkg}, "ios": {"bundleIdentifier": pkg}, "extra": extra}}, indent=2))
+    if insecure:
+        write(root, "src/api.ts", 'import OpenAI from "openai";\nconst client = new OpenAI({ apiKey: "%s", dangerouslyAllowBrowser: true });\nexport const SUPABASE_KEY = "%s";\nexport async function signUp(email: string, password: string) {\n  return supabase.auth.signUp({ email, password });\n}\nexport async function login(email: string, password: string) {\n  console.log("login attempt", email, password);\n  const res = await fetch("http://api.example.dev/login");\n  const token = await res.text();\n  await AsyncStorage.setItem("token", token);\n  return token;\n}\n' % (keys["openai"], keys["supabase_secret"]))
+        write(root, "src/screens/PlayerScreen.tsx", 'export function PlayerScreen() { const url = "https://cdn.example.com/video.m3u8"; return null; }\n')
+        write(root, "src/screens/PaymentScreen.tsx", 'export function PaymentScreen() { console.log("card", cardNumber, cvv); return null; }\n')
+        write(root, ".env", "STRIPE_SECRET_KEY=%s\nEXPO_PUBLIC_AWS_KEY=%s\nSUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co\n" % (keys["stripe_secret"], keys["aws"]))
+        write(root, "api/orders.js", 'const express = require("express");\nconst app = express();\napp.get("/api/orders/:id", async (req, res) => { res.json(await db.orders.find(req.params.id)); });\napp.post("/api/login", async (req, res) => { res.json({ ok: true }); });\napp.post("/api/upgrade", async (req, res) => { await db.users.update({ isPremium: true }); res.json({ ok: true }); });\n')
+        write(root, "supabase/migrations/0001_init.sql", 'create table public.profiles (id uuid primary key, user_id uuid, email text);\ncreate table public.orders (id uuid primary key, user_id uuid);\nalter table public.orders enable row level security;\ncreate policy "orders_open" on public.orders for all using (true);\n')
+        write(root, "firestore.rules", "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /{document=**} { allow read, write: if true; }\n  }\n}\n")
+        write(root, "android/app/src/main/AndroidManifest.xml", '<manifest xmlns:android="%s" package="%s">\n  <uses-permission android:name="android.permission.READ_CONTACTS"/>\n  <application android:usesCleartextTraffic="true" android:allowBackup="true">\n    <activity android:name=".PaymentActivity" android:exported="true"/>\n  </application>\n</manifest>\n' % (ANDROID_NS, pkg))
+        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; targetSdkVersion 30 }\n  buildTypes { release { debuggable true; minifyEnabled false; signingConfig signingConfigs.debug } }\n}\n" % pkg)
+    else:
+        write(root, "src/api.ts", 'import * as SecureStore from "expo-secure-store";\nexport async function login(email: string, password: string) {\n  const res = await fetch("https://api.example.com/login", { method: "POST" });\n  const token = await res.text();\n  await SecureStore.setItemAsync("token", token);\n  if (__DEV__) console.log("login ok");\n  return token;\n}\nexport async function deleteAccount() { return fetch("https://api.example.com/me", { method: "DELETE" }); }\nexport const PRIVACY_POLICY_URL = "https://example.com/privacy";\nexport const STRIPE_PK = "%s";\n' % keys["stripe_pub"])
+        write(root, "src/screens/PlayerScreen.tsx", 'import { usePreventScreenCapture } from "expo-screen-capture";\nexport function PlayerScreen() { usePreventScreenCapture(); return null; }\n')
+        write(root, ".env.example", "SUPABASE_URL=\nEXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\n")
+        write(root, ".gitignore", ".env\nnode_modules/\n")
+        write(root, "api/orders.js", 'const express = require("express");\nconst rateLimit = require("express-rate-limit");\nconst { requireAuth } = require("./auth");\nconst app = express();\napp.use(requireAuth);\napp.use("/api/login", rateLimit({ windowMs: 60000, max: 10 }));\napp.get("/api/orders/:id", requireAuth, async (req, res) => { res.json(await db.orders.findOne({ id: req.params.id, user_id: req.user.id })); });\napp.post("/api/stripe/webhook", async (req, res) => { const event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"], process.env.STRIPE_WEBHOOK_SECRET); res.json({ received: true }); });\n')
+        write(root, "supabase/migrations/0001_init.sql", 'create table public.profiles (id uuid primary key, user_id uuid references auth.users);\nalter table public.profiles enable row level security;\ncreate policy "own_profile" on public.profiles for all using (auth.uid() = user_id) with check (auth.uid() = user_id);\n')
+        write(root, "android/app/src/main/AndroidManifest.xml", '<manifest xmlns:android="%s" package="%s">\n  <application android:allowBackup="false">\n    <activity android:name=".MainActivity" android:exported="true">\n      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>\n    </activity>\n  </application>\n</manifest>\n' % (ANDROID_NS, pkg))
+        write(root, "android/app/build.gradle", "android {\n  defaultConfig { applicationId \"%s\"; targetSdkVersion 35 }\n  buildTypes { release { minifyEnabled true; shrinkResources true } }\n}\n" % pkg)
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "init")
+    if insecure:
+        write(root, "src/old.ts", 'export const KEY = "%s";\n' % keys["anthropic"])
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "add key")
+        os.remove(os.path.join(root, "src/old.ts"))
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "remove key")
+    config = {"owner_confirmed": True, "profiles": ["video", "ai"] if insecure else ["video"], "stores": ["android", "ios"], "framework": "expo",
+              "backend": ["supabase", "custom-api"] + (["firebase"] if insecure else []), "has_login": True, "payments": "stripe", "repo_visibility": "shared", "device_connected": False}
+    write(root, ".mobsec.json", json.dumps(config, indent=2))
+
+
+def build_all(out=OUT, seed=7):
+    keys = fake_keys(seed)
+    os.makedirs(out, exist_ok=True)
+    pkg = "com.example.sample"
+    for name, insecure in (("insecure", True), ("clean", False)):
+        make_source(os.path.join(out, name), insecure, keys, pkg)
+        make_apk(os.path.join(out, "%s.apk" % name), pkg, insecure, keys)
+        make_aab(os.path.join(out, "%s.aab" % name), pkg, insecure, keys)
+        make_ipa(os.path.join(out, "%s.ipa" % name), pkg, insecure, keys)
+    with open(os.path.join(out, "keys-fingerprints.json"), "w") as fh:
+        json.dump({k: hashlib.sha256(v.encode()).hexdigest()[:4] for k, v in keys.items()}, fh, indent=2)
+    return out
+
+
+if __name__ == "__main__":
+    print("fixtures built in", build_all(sys.argv[1] if len(sys.argv) > 1 else OUT))

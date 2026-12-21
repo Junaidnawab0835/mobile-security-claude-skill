@@ -1,0 +1,268 @@
+{
+  "_comment": "Key detectors. 'public' is true (safe in an app), false (private), or 'check' (needs a decode step). Severities: critical, high, medium, low, info. Patterns are Python regexes applied to text and to printable strings pulled from binaries. The scanner never prints a match; it prints the detector id, location, length and a fingerprint.",
+  "version": 1,
+  "detectors": [
+    {
+      "id": "openai",
+      "provider": "OpenAI",
+      "name": "OpenAI API key",
+      "pattern": "\\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}\\b|\\bsk-(?:proj-)?[A-Za-z0-9]{48}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Replace the key in the OpenAI dashboard, then move the call behind your own server endpoint."
+    },
+    {
+      "id": "anthropic",
+      "provider": "Anthropic",
+      "name": "Anthropic API key",
+      "pattern": "\\bsk-ant-(?:api|admin)[0-9]{2}-[A-Za-z0-9_-]{80,}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Replace the key in the Anthropic console, then move the call behind your own server endpoint."
+    },
+    {
+      "id": "google-api-key",
+      "provider": "Google",
+      "name": "Google API key",
+      "pattern": "\\bAIza[0-9A-Za-z_-]{35}\\b",
+      "public": "check",
+      "severity_source": "medium",
+      "severity_build": "medium",
+      "fix": "A Firebase web key in google-services.json or GoogleService-Info.plist is public by design. Any other Google key, for Gemini, Maps or Cloud, must be restricted in Google Cloud Console or moved to your server.",
+      "notes": "Reported as info when it sits in a Firebase config file, otherwise medium."
+    },
+    {
+      "id": "stripe-secret",
+      "provider": "Stripe",
+      "name": "Stripe secret or restricted key",
+      "pattern": "\\b(?:sk|rk)_(?:live|test)_[0-9a-zA-Z]{24,}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Roll the key in the Stripe dashboard. Only the publishable key (pk_) belongs in the app; charges and webhooks run on your server."
+    },
+    {
+      "id": "stripe-publishable",
+      "provider": "Stripe",
+      "name": "Stripe publishable key",
+      "pattern": "\\bpk_(?:live|test)_[0-9a-zA-Z]{24,}\\b",
+      "public": true,
+      "severity_source": "info",
+      "severity_build": "info",
+      "fix": "No action. This key is meant to be in the app."
+    },
+    {
+      "id": "supabase-secret",
+      "provider": "Supabase",
+      "name": "Supabase secret key",
+      "pattern": "\\bsb_secret_[A-Za-z0-9_-]{20,}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Rotate the secret key in the Supabase dashboard. The app must only use the publishable key, with RLS on every table."
+    },
+    {
+      "id": "supabase-publishable",
+      "provider": "Supabase",
+      "name": "Supabase publishable key",
+      "pattern": "\\bsb_publishable_[A-Za-z0-9_-]{20,}\\b",
+      "public": true,
+      "severity_source": "info",
+      "severity_build": "info",
+      "fix": "No action, as long as row-level security is enabled on every table."
+    },
+    {
+      "id": "supabase-jwt",
+      "provider": "Supabase",
+      "name": "Supabase legacy JWT key (anon or service_role)",
+      "pattern": "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b",
+      "public": "check",
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "If the role claim is service_role: rotate it in the Supabase dashboard and use it only on the server. If the role is anon: fine in the app when RLS is on.",
+      "notes": "The scanner decodes the JWT payload locally. role=anon becomes info; role=service_role stays critical; other JWTs are reported as 'jwt-token' medium."
+    },
+    {
+      "id": "google-service-account",
+      "provider": "Google",
+      "name": "Google service account private key",
+      "pattern": "\"type\"\\s*:\\s*\"service_account\"|-----BEGIN PRIVATE KEY-----",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Delete the service account key in Google Cloud Console and create a new one. Service accounts belong on your server only."
+    },
+    {
+      "id": "aws-access-key",
+      "provider": "AWS",
+      "name": "AWS access key id",
+      "pattern": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Deactivate the key in IAM and create a new one. Mobile apps should use Cognito or your own API, never long-lived AWS keys."
+    },
+    {
+      "id": "twilio",
+      "provider": "Twilio",
+      "name": "Twilio API key or auth token",
+      "pattern": "\\bSK[0-9a-fA-F]{32}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Revoke the key in the Twilio console. Send SMS and OTPs from your server."
+    },
+    {
+      "id": "sendgrid",
+      "provider": "SendGrid",
+      "name": "SendGrid API key",
+      "pattern": "\\bSG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Delete the key in SendGrid and send email from your server."
+    },
+    {
+      "id": "resend",
+      "provider": "Resend",
+      "name": "Resend API key",
+      "pattern": "\\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Delete the key in Resend and send email from your server."
+    },
+    {
+      "id": "mailgun",
+      "provider": "Mailgun",
+      "name": "Mailgun API key",
+      "pattern": "\\bkey-[0-9a-zA-Z]{32}\\b",
+      "public": false,
+      "severity_source": "high",
+      "severity_build": "critical",
+      "fix": "Rotate the key in Mailgun and send email from your server."
+    },
+    {
+      "id": "github-token",
+      "provider": "GitHub",
+      "name": "GitHub token",
+      "pattern": "\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\\b|\\bgithub_pat_[A-Za-z0-9_]{60,}\\b",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Revoke the token in GitHub settings."
+    },
+    {
+      "id": "slack-token",
+      "provider": "Slack",
+      "name": "Slack token",
+      "pattern": "\\bxox[baprs]-[0-9A-Za-z-]{10,}\\b",
+      "public": false,
+      "severity_source": "high",
+      "severity_build": "critical",
+      "fix": "Revoke the token in Slack and call Slack from your server."
+    },
+    {
+      "id": "revenuecat-secret",
+      "provider": "RevenueCat",
+      "name": "RevenueCat secret API key",
+      "pattern": "\\bsk_[A-Za-z]{30,}\\b",
+      "public": false,
+      "severity_source": "high",
+      "severity_build": "critical",
+      "fix": "Only the public SDK key (appl_, goog_, test_) belongs in the app. Rotate the secret key in RevenueCat.",
+      "notes": "Only reported when 'revenuecat' or 'purchases' appears in the same file, to avoid matching other sk_ keys."
+    },
+    {
+      "id": "expo-access-token",
+      "provider": "Expo",
+      "name": "Expo access token",
+      "pattern": "\\bEXPO_TOKEN\\s*[=:]\\s*['\"]?[A-Za-z0-9_-]{20,}",
+      "public": false,
+      "severity_source": "high",
+      "severity_build": "critical",
+      "fix": "Revoke the token at expo.dev. It can publish updates to your app."
+    },
+    {
+      "id": "database-url",
+      "provider": "Database",
+      "name": "Database connection string with password",
+      "pattern": "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqp)://[^\\s:/@'\"]+:[^\\s/@'\"]+@[^\\s'\"]+",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Change the database password. The app must never connect to the database directly; it talks to your API or to Supabase with RLS."
+    },
+    {
+      "id": "private-key-block",
+      "provider": "Generic",
+      "name": "Private key file (PEM)",
+      "pattern": "-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Remove the key, rotate whatever it protects, and keep private keys on the server."
+    },
+    {
+      "id": "jwt-secret-assignment",
+      "provider": "Generic",
+      "name": "JWT or session secret in code",
+      "pattern": "(?i)\\b(?:jwt_secret|session_secret|secret_key|signing_secret|webhook_secret)\\b\\s*[:=]\\s*['\"][^'\"]{12,}['\"]",
+      "public": false,
+      "severity_source": "critical",
+      "severity_build": "critical",
+      "fix": "Move the secret to a server environment variable and rotate it."
+    },
+    {
+      "id": "generic-api-key-assignment",
+      "provider": "Generic",
+      "name": "API key or token assigned in code",
+      "pattern": "(?i)\\b(?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\b\\s*[:=]\\s*['\"][A-Za-z0-9_\\-./+=]{16,}['\"]",
+      "public": "check",
+      "severity_source": "high",
+      "severity_build": "high",
+      "fix": "If this is a private key, move it to your server. If it is a public key, add it to the accepted list with a reason.",
+      "notes": "Reported as 'likely', not 'confirmed', because the pattern cannot tell public from private."
+    },
+    {
+      "id": "signing-store-password",
+      "provider": "Android",
+      "name": "Keystore password in build files",
+      "pattern": "(?i)\\b(?:storePassword|keyPassword|MYAPP_UPLOAD_STORE_PASSWORD|MYAPP_UPLOAD_KEY_PASSWORD)\\b\\s*[=:(]\\s*['\"][^'\"]{4,}['\"]",
+      "public": false,
+      "severity_source": "high",
+      "severity_build": "high",
+      "fix": "Move signing passwords to a local gradle.properties that is gitignored, or to your CI secrets. Never commit the keystore."
+    },
+    {
+      "id": "firebase-database-url",
+      "provider": "Firebase",
+      "name": "Firebase Realtime Database URL",
+      "pattern": "https://[a-z0-9-]+(?:-default-rtdb)?\\.(?:firebaseio\\.com|[a-z0-9-]+\\.firebasedatabase\\.app)",
+      "public": true,
+      "severity_source": "info",
+      "severity_build": "info",
+      "fix": "No action. Public by design. Make sure database rules are not open (backend check)."
+    },
+    {
+      "id": "supabase-url",
+      "provider": "Supabase",
+      "name": "Supabase project URL",
+      "pattern": "https://[a-z0-9]{20}\\.supabase\\.co",
+      "public": true,
+      "severity_source": "info",
+      "severity_build": "info",
+      "fix": "No action. Public by design. Make sure RLS is on (backend check)."
+    }
+  ],
+  "public_variable_prefixes": ["EXPO_PUBLIC_", "VITE_", "NEXT_PUBLIC_", "REACT_APP_", "NUXT_PUBLIC_", "PUBLIC_"],
+  "secret_file_names": [
+    ".env", ".env.local", ".env.production", ".env.development", ".env.staging",
+    "serviceAccountKey.json", "service-account.json", "firebase-adminsdk",
+    "release.keystore", "upload-keystore.jks", "my-release-key.keystore",
+    "id_rsa", "id_ed25519", ".npmrc", ".pypirc"
+  ],
+  "public_config_files": ["google-services.json", "GoogleService-Info.plist", "firebase.json"]
+}
