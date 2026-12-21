@@ -1,6 +1,6 @@
 # Evals
 
-Cases for `claude plugin eval`. Each folder holds a `prompt.md` (a plain-words request a user might type) and `graders/` that check the right skill fired and the answer followed the rules.
+Cases for the plugin eval runner. Each folder holds a `prompt.md` (a plain-words request a user might type) and `graders/` that check the right skill fired and the answer followed the rules.
 
 Run from the plugin root:
 

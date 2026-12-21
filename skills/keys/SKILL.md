@@ -6,9 +6,39 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${C
 disallowed-tools: Edit Write MultiEdit NotebookEdit
 ---
 
+
 # mobsec keys
 
-Key check only. Read-only. The scanner matches keys locally and prints the detector name, the file, the length and a fingerprint. **The key value never appears in the output, so it never reaches you or Anthropic's servers.** Do not open flagged lines to look at the key.
+Key check only. Read-only. The scanner matches keys on the user's computer and prints the detector name, the file, the length and a fingerprint. **The key value never appears in the output, so it never leaves the computer.** Flagged lines are not opened to look at the key.
+
+## When to Use This Skill
+
+- When the user suspects a key or secret is in the code, the git history or the built app.
+- Before making a repository public.
+- After a provider warns about unusual usage or an exposed key.
+
+## What This Skill Does
+
+- Scans source files, `.env` files, config files and the git history with 26 detectors (OpenAI, Anthropic, Google, Stripe, Supabase, AWS, Twilio, SendGrid, GitHub, Slack, RevenueCat, database URLs, private key blocks and more).
+- Scans the built app when given: DEX strings, JavaScript and Hermes bundles, Flutter libraries, assets, plists, bundled `.env` and Firebase config files.
+- Tells public-by-design keys (Stripe publishable, Supabase publishable or anon, Firebase web config) from private ones, and flags private keys placed in public variables such as `EXPO_PUBLIC_*`.
+- Reports each key as detector, location, length and 4-character fingerprint only.
+
+## How to Use
+
+### Basic Usage
+
+```
+/mobsec:keys
+```
+
+### Advanced Usage
+
+```
+/mobsec:keys build/app/outputs/bundle/release/app-release.aab
+```
+
+Adds the built app to the scan. A key found in the build is critical whatever the source looks like, because the build is what users download.
 
 ## Steps
 
@@ -43,6 +73,33 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --show-local "<findi
 - Never print or infer a key value. Never run a found key against any service.
 - Never rotate or replace a key in anyone's account. Say where to do it.
 - Do not change files. For fixes the user types `/mobsec:fix`.
+
+## Example
+
+User: "I think I left an API key in my React Native app."
+
+```
+CRITICAL  keys.stripe-secret:.env:055f
+Title:    Stripe secret or restricted key
+Where:    .env:1
+Proof:    Stripe secret or restricted key, 36 characters, fingerprint 055f. The key itself is not shown.
+Fix:      Roll the key in the Stripe dashboard. Only the publishable key (pk_) belongs in the app.
+HIGH      keys.history-stripe-secret:.env (in history, blob 18bf5692)
+```
+
+The skill explains that the key must be replaced first, then moved behind the server, and that cleaning git history alone changes nothing.
+
+## Tips
+
+- The fingerprint is enough to tell two keys apart. To see the file and line yourself, run the `--show-local` command the skill gives you; it prints on your screen only.
+- A Supabase anon key is public by design but only safe when every table has row-level security. Run `/mobsec:backend` too.
+- A key in git history is high when the repository is public or shared, medium when private. Set `repo_visibility` in setup.
+
+## Common Use Cases
+
+- A pre-publish check of a repository that started as a private prototype.
+- Confirming that a rotated key is gone from the new build.
+- Finding a `.env` file that was bundled into the app by mistake.
 
 ## Background reading
 

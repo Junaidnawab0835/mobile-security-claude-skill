@@ -2,7 +2,7 @@
   "name": "mobsec-marketplace",
   "owner": { "name": "mobsec contributors" },
   "metadata": {
-    "description": "Mobile app security audit plugin for Claude Code"
+    "description": "Mobile app security audit skills: keys, logs, builds, device, backend, store readiness"
   },
   "plugins": [
     {

@@ -3,3 +3,4 @@ __pycache__/
 .mobsec/
 tests/out/
 .DS_Store
+mobsec-plan.md

@@ -6,9 +6,39 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" *) Bash(python3 "${C
 disallowed-tools: Edit Write MultiEdit NotebookEdit
 ---
 
+
 # mobsec release
 
-The gate before publishing. Read-only. Same checks as audit, but the required set is enforced: reverse engineering, keys in source and in the build, logs, network, production readiness, and backend when a backend is declared. Device checks are optional and listed as not tested when no phone is attached.
+The gate before publishing. Read-only. Same checks as the audit, but the required set is enforced: reverse engineering, keys in source and in the build, logs, network, production readiness, and backend when a backend is declared. Device checks are optional and listed as not tested when no phone is attached.
+
+## When to Use This Skill
+
+- Right before uploading a build to Google Play or App Store Connect.
+- When someone asks "can I ship this" and wants a yes or no with evidence.
+- After fixes, to confirm the new build no longer carries the old problems.
+
+## What This Skill Does
+
+- Runs every required check on the exact build file that will be uploaded.
+- Adds store-readiness checks: privacy policy URL, account deletion path, target SDK, permission purpose strings, unused dangerous permissions, staging URLs, crash reporting.
+- Returns PASS only when every required check ran and found nothing critical or high. A check that could not run makes the result INCOMPLETE, never PASS.
+- An accepted critical finding still fails the gate.
+
+## How to Use
+
+### Basic Usage
+
+```
+/mobsec:release build/app/outputs/bundle/release/app-release.aab
+```
+
+### Advanced Usage
+
+```
+/mobsec:release
+```
+
+Without an argument the skill uses `release_build` from `.mobsec.json`, then the first release build found in the usual output folders. If none exists it stops with INCOMPLETE instead of running without a build. Device results from a recent `/mobsec:device` run are merged in automatically.
 
 ## Steps
 
@@ -37,6 +67,30 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --command release --
 - Read-only. No file changes. Fixes go through `/mobsec:fix`.
 - Never soften the verdict. Report the result line exactly as printed.
 - Never print or infer a key value.
+
+## Example
+
+User: "I want to publish tomorrow. Run the final check on app-release.aab."
+
+```
+RESULT: INCOMPLETE (0 critical, 0 high, 2 medium, 1 low, 0 info)
+NOT TESTED
+- Backend: Supabase rules not in the repo (rules-in-dashboard). Export them with supabase db dump ...
+```
+
+The skill names the one step that would make the backend check run, and says the result cannot become PASS until it does.
+
+## Tips
+
+- Scan the file you will upload, not a debug build or last week's build. The verdict is only as good as the file.
+- A PASS means these checks found nothing serious. It is not a promise that the app cannot be attacked.
+- Keep the PDF with the release notes; the next release's report shows what changed.
+
+## Common Use Cases
+
+- The last step of a release checklist.
+- A CI job that blocks the upload step when the scanner exits with a non-zero code.
+- Proof for a client or a store reviewer that a check was done, with the PDF attached.
 
 ## Background reading
 

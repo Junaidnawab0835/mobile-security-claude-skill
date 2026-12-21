@@ -12,7 +12,7 @@ You should get a first reply within 7 days. Fixed issues are listed in `CHANGELO
 ## What mobsec promises
 
 - The scripts make no network calls.
-- Key values, file contents and app binaries are never written to the report or shown to Claude. Reports contain detector names, locations, lengths and 4-character fingerprints only.
+- Key values, file contents and app binaries are never written to the report or shown to the agent. Reports contain detector names, locations, lengths and 4-character fingerprints only.
 - Scans never modify your project. Only `/mobsec:fix` edits files, one approved change at a time.
 
 A report that breaks any of these promises is a security issue, even if no data was actually exposed.
