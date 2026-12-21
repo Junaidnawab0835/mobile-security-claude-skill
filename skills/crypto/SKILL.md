@@ -18,11 +18,11 @@ Cryptography check from source code. Read-only. When an encryption key or IV is 
 
 ## What This Skill Does
 
-- Finds broken algorithms: DES, 3DES, RC4, RC2, Blowfish (OWASP MASTG-TEST-0221, 0210).
-- Finds ECB mode, including `Cipher.getInstance("AES")`, which means ECB on Android (MASTG-TEST-0232, 0317).
-- Finds encryption keys and IVs written in the code: `SecretKeySpec("...")`, `Key.fromUtf8('...')`, `IV.fromLength(16)`, CryptoJS with a literal passphrase, `SymmetricKey(data: "...")` (MASTG-TEST-0212, 0213, 0214, 0309).
-- Finds MD5 or SHA-1 applied to passwords (MASTG-TEST-0211).
-- Finds `Math.random()`, `Random()` or `java.util.Random` next to tokens, codes, salts or keys (MASTG-TEST-0204, 0311).
+- Finds broken algorithms: DES, 3DES, RC4, RC2, Blowfish.
+- Finds ECB mode, including `Cipher.getInstance("AES")`, which means ECB on Android.
+- Finds encryption keys and IVs written in the code: `SecretKeySpec("...")`, `Key.fromUtf8('...')`, `IV.fromLength(16)`, CryptoJS with a literal passphrase, `SymmetricKey(data: "...")`.
+- Finds MD5 or SHA-1 applied to passwords.
+- Finds `Math.random()`, `Random()` or `java.util.Random` next to tokens, codes, salts or keys.
 
 ## How to Use
 
@@ -69,7 +69,6 @@ Title:    Encryption key written in the code
 Where:    lib/crypto/vault.dart:2
 Proof:    Line 2 creates an encryption key from a string in the code. The value is not shown.
 Fix:      Generate a random key once (Key.fromSecureRandom(32)) and store it with flutter_secure_storage.
-OWASP:    MASTG-TEST-0212, MASTG-TEST-0213, MASTG-TEST-0214, MASWE-0003
 HIGH      crypto.ecb-mode:lib/crypto/vault.dart:51c0
 Title:    Encryption in ECB mode
 ```

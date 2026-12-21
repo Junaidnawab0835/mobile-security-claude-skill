@@ -124,7 +124,11 @@ class FixtureTests(unittest.TestCase):
         self.assertGreater(report["coverage"]["covered"], 40)
         self.assertEqual(report["coverage"]["total"], 294)
         self.assertTrue(report["data_declarations"])
-        self.assertIn("OWASP:", open(os.path.join(OUT, "insecure", ".mobsec", "latest.md")).read())
+        md = open(os.path.join(OUT, "insecure", ".mobsec", "latest.md")).read()
+        self.assertNotIn("MASTG-TEST-", md)
+        self.assertIn("Coverage:", md)
+        pdf = open(os.path.join(OUT, "insecure", ".mobsec", "latest.pdf"), "rb").read().decode("latin-1")
+        self.assertIn("MASTG-TEST-0282", pdf)
 
     def test_clean_build_has_no_resilience_findings(self):
         code, report, raw = run_scan(os.path.join(OUT, "clean"), [os.path.join(OUT, "clean.apk"), os.path.join(OUT, "clean.aab"), os.path.join(OUT, "clean.ipa")], command="release")

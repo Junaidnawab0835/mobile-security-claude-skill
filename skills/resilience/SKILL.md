@@ -18,10 +18,10 @@ Tamper resistance and local authentication. Read-only. Source checks always run;
 
 ## What This Skill Does
 
-- Looks for root and jailbreak detection, debugger detection, hook detection (Frida, Xposed, Substrate), emulator detection, Play Integrity or App Attest, and signature checks (OWASP MASTG-TEST-0324, 0240, 0352, 0401, 0338, 0387). A RASP SDK such as freeRASP counts for all of them. Missing controls are reported only for payments, health and video apps, because OWASP treats them as defence in depth.
-- Finds biometric prompts that return a yes/no answer instead of unlocking a key, PIN fallback, and keys that stay valid after a new fingerprint is enrolled (MASTG-TEST-0327, 0326, 0268, 0328, 0270).
-- Finds StrictMode set outside a debug check (MASTG-TEST-0265).
-- In the build: native libraries with debug information or symbol tables, code that is not position independent, C code without stack protection, Objective-C without ARC, APKs signed with the v1 scheme only, and signing keys shorter than 2048 bits (MASTG-TEST-0288, 0219, 0222, 0228, 0223, 0229, 0230, 0224, 0225).
+- Looks for root and jailbreak detection, debugger detection, hook detection (Frida, Xposed, Substrate), emulator detection, Play Integrity or App Attest, and signature checks. A RASP SDK such as freeRASP counts for all of them. Missing controls are reported only for payments, health and video apps, because OWASP treats them as defence in depth.
+- Finds biometric prompts that return a yes/no answer instead of unlocking a key, PIN fallback, and keys that stay valid after a new fingerprint is enrolled.
+- Finds StrictMode set outside a debug check.
+- In the build: native libraries with debug information or symbol tables, code that is not position independent, C code without stack protection, Objective-C without ARC, APKs signed with the v1 scheme only, and signing keys shorter than 2048 bits.
 
 ## How to Use
 
@@ -73,7 +73,6 @@ HIGH      resilience.biometric-no-crypto:app/src/main/java/com/bank/Unlock.kt:3c
 Title:    Biometric prompt is not tied to a key
 Proof:    Line 41 shows the biometric prompt without a CryptoObject, so success only means the callback ran.
 Fix:      Create a Keystore key with setUserAuthenticationRequired(true), pass a Cipher for it in a BiometricPrompt.CryptoObject ...
-OWASP:    MASTG-TEST-0327, MASWE-0020
 ```
 
 The skill explains that a hooking tool can make the callback report success, and that tying the prompt to a key closes that path.

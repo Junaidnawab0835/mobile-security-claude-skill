@@ -207,7 +207,7 @@ def render_markdown(report):
         lines.append("Build: %s" % ctx["build"])
     cov = report.get("coverage")
     if cov:
-        lines.append("OWASP MASTG coverage: %d of %d tests checked statically by this run (Android %d, iOS %d)." % (cov["covered"], cov["total"], cov["android"], cov["ios"]))
+        lines.append("Coverage: %d of %d OWASP mobile tests checked statically. OWASP ids for each finding are in the JSON and PDF reports." % (cov["covered"], cov["total"]))
     if ctx.get("rooted_device"):
         lines.append("Device: ROOTED. Findings marked (rooted) show what a rooted attacker sees, not a normal phone.")
     lines.append("")
@@ -233,9 +233,6 @@ def render_markdown(report):
         lines.append("Fix:      %s" % f["fix"])
         if f["retest"]:
             lines.append("Retest:   %s" % f["retest"])
-        std = standards_line(f.get("standards") or {})
-        if std:
-            lines.append("OWASP:    %s" % std)
         lines.append("")
     if report["accepted"]:
         lines.append("ACCEPTED")
@@ -254,9 +251,9 @@ def render_markdown(report):
             lines.append("- %s: %s%s" % (label, nt["text"], (". " + nt["detail"]) if nt.get("detail") else ""))
         lines.append("")
     if report.get("needs_tester"):
-        lines.append("NEEDS A DEVICE OR A TESTER (OWASP MASTG tests a static scan cannot run)")
+        lines.append("NEEDS A DEVICE OR A TESTER (a static scan cannot run these)")
         for t in report["needs_tester"]:
-            lines.append("- %s %s: %s" % (t["test"], t["title"], t["what"]))
+            lines.append("- %s" % t["what"])
         lines.append("")
     if report.get("data_declarations"):
         lines.append("STORE PRIVACY FORMS (starting point for Play Data safety and App Store privacy labels; check each SDK's own page)")
