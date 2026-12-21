@@ -38,3 +38,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/scan.py" --project . --command single --c
 ## Background reading
 
 When the user asks why a finding matters or how to fix it in their framework, read the matching guide in `${CLAUDE_PLUGIN_ROOT}/references/` (network.md). Quote the fix for their framework, not every framework.
+
+## At the end
+
+The script also writes a formatted PDF of the same report next to the Markdown and JSON files (`.mobsec/report-<stamp>.pdf`, latest copy at `.mobsec/latest.pdf`). Finish your reply with one line that gives the PDF path, so the user can open or share it. The PDF holds the same masked text: no key values.

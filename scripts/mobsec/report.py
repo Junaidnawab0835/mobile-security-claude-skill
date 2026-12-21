@@ -226,7 +226,17 @@ def write_report(report, out_dir):
         json.dump(report, fh, indent=2)
     with open(os.path.join(out_dir, "latest.md"), "w", encoding="utf-8") as fh:
         fh.write(md + "\n")
-    return md_path, json_path, md
+    pdf_path = os.path.join(out_dir, "report-%s.pdf" % stamp)
+    try:
+        from . import pdf as pdf_mod
+        from . import __version__
+        pdf_mod.render_pdf(report, pdf_path, __version__, CHECK_LABELS)
+        with open(pdf_path, "rb") as src, open(os.path.join(out_dir, "latest.pdf"), "wb") as dst:
+            dst.write(src.read())
+    except Exception as exc:  # the PDF is a convenience; never lose the scan over it
+        pdf_path = None
+        report.setdefault("warnings", []).append("PDF not written: %s" % exc)
+    return md_path, json_path, md, pdf_path
 
 
 def exit_code(result):

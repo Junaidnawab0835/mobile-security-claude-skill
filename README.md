@@ -63,6 +63,8 @@ Before you upload to a store, run the strict gate on the exact file you will upl
 
 Every command re-reads the saved report, so a re-run shows what is new, what was fixed and what is still open.
 
+Each run writes three files to `.mobsec/` in your project: a Markdown report, a JSON report with stable finding ids, and a formatted PDF you can open or share (`latest.pdf` is always the newest). `.mobsec/` is added to your `.gitignore` automatically.
+
 ## App-type profiles
 
 Checks and severities change with the kind of app. Choose one or more in setup, or let mobsec guess from the SDKs in your code.

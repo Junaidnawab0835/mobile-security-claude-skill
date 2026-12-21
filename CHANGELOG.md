@@ -9,6 +9,6 @@ First version.
 - Build checks: APK and AAB (binary and protobuf manifests, DEX strings, signing block, Hermes and plain JS bundles, Flutter, source maps, bundled config), IPA (plists, provisioning profile, Mach-O encryption state, bundles).
 - Android device checks over adb: debuggable, backup, exported components, private files, token search, screenshot protection, live logcat.
 - App-type profiles: video, payments, health, social, ai, kids.
-- Saved reports with stable finding ids, diff against the previous run, accepted findings with expiry.
+- Saved reports in Markdown, JSON and PDF (no dependencies) with stable finding ids, diff against the previous run, accepted findings with expiry.
 - Key values never appear in reports; only detector, location, length and fingerprint.
 - Test fixtures: insecure and clean sample apps with synthetic APK, AAB and IPA files.

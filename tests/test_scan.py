@@ -91,6 +91,22 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assert_no_key_values(raw)
 
+    def test_pdf_report(self):
+        code, report, raw = run_scan(os.path.join(OUT, "insecure"), [os.path.join(OUT, "insecure.apk")], command="release")
+        pdf_path = report["files"]["pdf"]
+        self.assertTrue(pdf_path and os.path.exists(pdf_path), "PDF report was not written: %s" % report.get("warnings"))
+        data = open(pdf_path, "rb").read()
+        self.assertTrue(data.startswith(b"%PDF-1.4"))
+        self.assertTrue(data.rstrip().endswith(b"%%EOF"))
+        text = data.decode("latin-1")
+        import re
+        count = int(re.search(r"/Count (\d+)", text).group(1))
+        self.assertEqual(count, text.count("/Type /Page "))
+        self.assertGreater(count, 1)
+        self.assert_no_key_values(text)
+        self.assertIn("mobsec security report", text)
+        self.assertTrue(os.path.exists(os.path.join(OUT, "insecure", ".mobsec", "latest.pdf")))
+
     def test_release_without_build_is_incomplete(self):
         code, report, raw = run_scan(os.path.join(OUT, "clean"), command="release")
         self.assertEqual(report["result"], "INCOMPLETE")

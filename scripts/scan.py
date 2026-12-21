@@ -281,16 +281,20 @@ def run_scan(args, config):
 
     out_dir = config.out_dir()
     report = build_report(findings, not_tested, not_scanned, args.command, ran, context, config, out_dir)
-    md_path, json_path, md = write_report(report, out_dir)
-    report["files"] = {"markdown": md_path, "json": json_path}
+    md_path, json_path, md, pdf_path = write_report(report, out_dir)
+    report["files"] = {"markdown": md_path, "json": json_path, "pdf": pdf_path}
     if args.json:
         print(json.dumps(report, indent=2))
     elif args.quiet:
         print(md.splitlines()[0])
         print("Report: %s" % md_path)
+        if pdf_path:
+            print("PDF: %s" % pdf_path)
     else:
         print(md)
         print("Saved: %s" % md_path)
+        if pdf_path:
+            print("PDF: %s" % pdf_path)
     return exit_code(report["result"])
 
 
